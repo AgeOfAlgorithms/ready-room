@@ -17,7 +17,7 @@ import runpy
 import sys
 
 # (the stdlib the scripts below use: a frozen build only carries what is imported somewhere it can see)
-import asyncio, base64, csv, ctypes, datetime, glob, hashlib, html, io, json, math, random, re, shutil  # noqa: E401,F401
+import asyncio, base64, configparser, csv, ctypes, datetime, glob, hashlib, html, io, json, math, random, re, shutil  # noqa: E401,F401
 import socket, sqlite3, subprocess, tempfile, threading, time, urllib.error, urllib.parse, urllib.request  # noqa: E401,F401
 import uuid, webbrowser, xml.etree.ElementTree  # noqa: E401,F401
 

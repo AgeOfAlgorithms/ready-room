@@ -16,7 +16,7 @@
     --cpu N --ram GB --vram GB   first guess of what the run needs. Only a first guess: the hub measures every run
                      and uses what the last runs of the same kind really took
     --kind NAME      what kind of run this is, for those measurements (default: the text before ":" in --what)
-    --game NAME      teardown / dst / other: the icon in the window (default: guessed)
+    --game NAME      a label kept with the task (the window shows the icon of the program the task ran)
 
 Launch `run` as a background command: the wait can be long, and the session is re-invoked when it ends. One ticket
 per agent (a Claude session; its subagents count as the same agent). The command gets TEARDOWN_TURN in its

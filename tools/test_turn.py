@@ -164,6 +164,18 @@ st = turn.ask({'op': 'status'})
 kinds = {x['kind']: x for x in st['kinds']}
 check('a measured kind is remembered with its RAM', 'probe' in kinds and kinds['probe']['est'].get('ram', 0) > 300,
       kinds.get('probe'))
+import json as _json, urllib.request as _ur, urllib.parse as _up  # noqa: E401,E402
+hist = _json.loads(_ur.urlopen('http://127.0.0.1:47956/api/state', timeout=5).read())['history']
+exe = next((x.get('exe') for x in hist if x['kind'] == 'probe'), '')
+check('the task remembers the program that did the work', os.path.basename(exe).lower().startswith('python'), exe)
+if os.name == 'nt':
+    png = _ur.urlopen('http://127.0.0.1:47956/api/exeicon?exe=' + _up.quote(exe), timeout=30).read()
+    check('the window gets that program\'s icon', png[:4] == b'\x89PNG', png[:16])
+try:
+    _ur.urlopen('http://127.0.0.1:47956/api/exeicon?exe=' + _up.quote(r'C:\Windows\notepad.exe'), timeout=10)
+    check('no icon for a program no task ran', False)
+except Exception as e:
+    check('no icon for a program no task ran', '404' in str(e), e)
 check('status answers', 'running: nobody' in status())
 
 # stop the test hub

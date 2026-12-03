@@ -132,8 +132,7 @@
 
   .ico { width: 18px; height: 18px; border-radius: 4px; display: inline-grid; place-items: center; flex: none;
          font-size: calc(11px * var(--fs, 1)); font-weight: 800; vertical-align: -3px; }
-  .ico.teardown { background: #f2c230; color: #15171c; }
-  .ico.dst { background: #2a1f16; color: #f07a1a; }
+  .ico.img { background: none; object-fit: contain; }
   .ico.other { background: #3a4150; color: #c9cfda; }
 
   button { font: inherit; color: var(--fg); background: var(--panel2); border: 0; border-radius: 6px;
@@ -563,10 +562,17 @@ function dur(s) {
 const clock = t => new Date(t * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false});
 function ago(s) { return s < 90 ? Math.floor(s) + ' s ago' : s < 5400 ? Math.floor(s / 60) + ' min ago' :
   s < 172800 ? Math.floor(s / 3600) + ' h ago' : Math.floor(s / 86400) + ' d ago'; }
-const GAME = {teardown: ['T', 'Teardown'], dst: ['\u{1F525}', "Don't Starve Together"], other: ['•', 'Other']};
-function ico(game) {
-  const g = GAME[game] ? game : 'other';
-  return h('span', {class: 'ico ' + g, title: GAME[g][1]}, GAME[g][0]);
+// (each task shows the icon of the program it ran - the hub finds it from the task's processes; a program without an
+//  icon, or a task whose program was not seen yet, shows a letter)
+const NOICON = new Set();              // (programs whose icon could not be read: not asked for again on each redraw)
+function ico(t) {
+  const exe = t.exe || '', name = exe.split(/[\\/]/).pop().replace(/\.exe$/i, '');
+  const letter = () => h('span', {class: 'ico other', title: name || 'program not seen yet'},
+    name ? name[0].toUpperCase() : '•');
+  if (!exe || NOICON.has(exe)) return letter();
+  const img = h('img', {class: 'ico img', title: name, alt: '', src: '/api/exeicon?exe=' + encodeURIComponent(exe)});
+  img.onerror = () => { NOICON.add(exe); img.replaceWith(letter()); };
+  return img;
 }
 function needs(t) {
   const e = t.est, p = [];
@@ -638,7 +644,7 @@ function render(s) {
   // running
   put('running', run.map(t => [t.id, Math.floor(t.elapsed), t.use, t.ending]), () => run.length ?
     h('div', {class: 'cards'}, run.map(t => h('div', {class: 'card' + (t.ending ? ' ending' : '')},
-      h('div', {class: 'row1'}, ico(t.game), h('div', {class: 'what'}, t.what),
+      h('div', {class: 'row1'}, ico(t), h('div', {class: 'what'}, t.what),
         h('button', {class: 'x', title: 'Cancel this task', onclick: () => cancel(t.id, t.what)}, 'Cancel')),
       h('div', {class: 'who'}, t.agent + ' · ' + t.sid + ' · queued ' + clock(t.queued) +
         (t.ending ? ' · ' + t.ending + ', stopping' : '')),
@@ -656,7 +662,7 @@ function render(s) {
       ['#', '', 'Agent', 'Session', 'Job', 'Queued', 'Waited', 'Needs', 'Waiting for', ''].map(x =>
         h('th', {}, x)))),
       h('tbody', {}, wait.map((t, i) => h('tr', {},
-        h('td', {class: 'num'}, i + 1), h('td', {}, ico(t.game)), h('td', {class: 'nowrap'}, t.agent),
+        h('td', {class: 'num'}, i + 1), h('td', {}, ico(t)), h('td', {class: 'nowrap'}, t.agent),
         h('td', {class: 'dim num'}, t.sid), h('td', {class: 'job'}, t.what),
         h('td', {class: 'num'}, clock(t.queued)), h('td', {class: 'num'}, dur(t.waited)),
         h('td', {class: 'nowrap dim'}, needs(t) + (t.excl.length ? ' · ' + t.excl.join(', ') : '')),
@@ -672,7 +678,7 @@ function render(s) {
                                h('tbody', {}, rows));
   if (tab === 'recent') put('tabbody', ['r', s.history.map(r => [r.id, Math.floor(r.ago / 15)])], () =>
     T(['', 'Ended', 'Agent', 'Session', 'Job', 'Queued', 'Waited', 'Ran', 'Peak use', 'Result'], s.history.map(r =>
-      h('tr', {class: r.how === 'done' ? 'faded' : 'bad'}, h('td', {}, ico(r.game)),
+      h('tr', {class: r.how === 'done' ? 'faded' : 'bad'}, h('td', {}, ico(r)),
         h('td', {class: 'nowrap num'}, ago(r.ago)), h('td', {class: 'nowrap'}, r.agent),
         h('td', {class: 'num'}, r.sid), h('td', {class: 'job'}, r.what), h('td', {class: 'num'}, clock(r.queued)),
         h('td', {class: 'num'}, r.waited == null ? '' : dur(r.waited)),

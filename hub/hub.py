@@ -36,6 +36,7 @@ from chat import Chat  # noqa: E402
 from folders import Folders  # noqa: E402
 from schedules import Sched  # noqa: E402
 from orch import Orch  # noqa: E402
+import exeicon  # noqa: E402
 
 CLAUDE_HOME = os.environ.get('HUB_CLAUDE_HOME') or os.path.join(os.path.expanduser('~'), '.claude')   # (Claude Code's sessions, transcripts, skills)
 
@@ -155,6 +156,7 @@ class Monitor(threading.Thread):
         self.tick = 0
         self.gpu = None
         self.gpu_procs = None
+        self.exe_of = {}                      # pid -> its program's path ('' when it can't be read)
 
     def run(self):
         psutil.cpu_percent(None)
@@ -213,6 +215,20 @@ class Monitor(threading.Thread):
             vram = None
             if self.gpu_procs is not None:
                 vram = sum(self.gpu_procs.get(pid, 0.0) for pid in pids)
+            for pid in pids:                                      # (which program does the work: its icon in the window)
+                exe = self.exe_of.get(pid)
+                if exe is None:
+                    try:
+                        exe = self.exe_of[pid] = self.proc(pid).exe() or ''
+                    except psutil.Error:
+                        exe = self.exe_of[pid] = ''
+                if exe:
+                    try:
+                        mine = (self.gpu_procs or {}).get(pid, 0.0), self.proc(pid).memory_info().rss / 1048576.0
+                    except psutil.Error:
+                        continue
+                    old = t.exes.get(exe, (0.0, 0.0))
+                    t.exes[exe] = (max(old[0], mine[0]), max(old[1], mine[1]))
             use = {'cpu': cpu, 'ram': ram, 'vram': vram}
             t.n += 1
             t.cpu_sum += cpu
@@ -223,6 +239,9 @@ class Monitor(threading.Thread):
         for pid in list(self.procs):
             if pid not in alive:
                 del self.procs[pid]
+        for pid in list(self.exe_of):
+            if pid not in alive:
+                del self.exe_of[pid]
         s = {'cores': cores, 'cpu_used': psutil.cpu_percent(None) / 100.0 * cores,
              'ram_total': vm.total / 1048576.0, 'ram_avail': vm.available / 1048576.0,
              'vram_total': self.gpu[0] if self.gpu else 0.0, 'vram_used': self.gpu[1] if self.gpu else 0.0,
@@ -268,7 +287,12 @@ class Task:
         self.peak = {}
         self.cpu_sum = 0.0
         self.n = 0
+        self.exes = {}                        # program path -> (peak VRAM, peak RAM) of its processes in this task
         self.id = hub.new_id(self)
+
+    def exe(self):
+        """the program that did the most work (the most VRAM, then RAM): the task's icon"""
+        return max(self.exes, key=lambda e: self.exes[e]) if self.exes else ''
 
 
 class Hub:
@@ -293,6 +317,9 @@ class Hub:
                 secs TEXT, last REAL);
             CREATE TABLE IF NOT EXISTS sessions (agent TEXT PRIMARY KEY, label TEXT, note TEXT, last REAL);
         ''')
+        for table in ('tasks', 'kinds'):                           # (added later: the program a task ran)
+            if 'exe' not in [r[1] for r in self.db.execute('PRAGMA table_info(%s)' % table)]:
+                self.db.execute('ALTER TABLE %s ADD COLUMN exe TEXT' % table)
         self.db.commit()
         self.chat = Chat(self, ROOT, DATA)
         self.folders = Folders(self, ROOT, DATA)
@@ -345,9 +372,9 @@ class Hub:
         if t.peak.get('vram') is not None:
             row['vram'] = (row['vram'] + [round(t.peak['vram'])])[-5:]
         row['secs'] = (row['secs'] + [round(secs)])[-5:]
-        self.db.execute('INSERT OR REPLACE INTO kinds VALUES (?,?,?,?,?,?,?)',
+        self.db.execute('INSERT OR REPLACE INTO kinds (kind, runs, cpu, ram, vram, secs, last, exe) VALUES (?,?,?,?,?,?,?,?)',
                         (t.kind, row['runs'] + 1, json.dumps(row['cpu']), json.dumps(row['ram']),
-                         json.dumps(row['vram']), json.dumps(row['secs']), time.time()))
+                         json.dumps(row['vram']), json.dumps(row['secs']), time.time(), t.exe() or self.kind_exe(t.kind)))
         self.db.commit()
 
     # -- bookkeeping -----------------------------------------------------------------------------------------
@@ -360,11 +387,25 @@ class Hub:
         return cur.lastrowid
 
     def close_row(self, t, how, secs=None):
+        exe = t.exe()
         self.db.execute('UPDATE tasks SET started=?, ended=?, how=?, code=?, peak_cpu=?, avg_cpu=?, peak_ram=?, '
-                        'peak_vram=? WHERE id=?',
+                        'peak_vram=?, exe=? WHERE id=?',
                         (t.granted, time.time(), how, t.code, t.peak.get('cpu'),
-                         (t.cpu_sum / t.n) if t.n else None, t.peak.get('ram'), t.peak.get('vram'), t.id))
+                         (t.cpu_sum / t.n) if t.n else None, t.peak.get('ram'), t.peak.get('vram'), exe, t.id))
+        if exe:                                                     # (older runs of the same kind show it too)
+            self.db.execute('UPDATE kinds SET exe=? WHERE kind=?', (exe, t.kind))
         self.db.commit()
+
+    def kind_exe(self, kind):
+        r = self.db.execute('SELECT exe FROM kinds WHERE kind=?', (kind,)).fetchone()
+        return (r[0] or '') if r else ''
+
+    def known_exe(self, exe):
+        """a program some task here ran (the icon route reads no other file)"""
+        if any(exe in t.exes for t in self.running):
+            return True
+        return bool(self.db.execute('SELECT 1 FROM tasks WHERE exe=? UNION SELECT 1 FROM kinds WHERE exe=? LIMIT 1',
+                                    (exe, exe)).fetchone())
 
     def seen(self, agent, label, note=None):
         r = self.db.execute('SELECT note FROM sessions WHERE agent=?', (agent,)).fetchone()
@@ -585,18 +626,19 @@ class Hub:
                 'game': t.game, 'excl': t.excl, 'queued': t.arrival, 'cap': t.cap, 'est': t.est,
                 'est_from': t.est_from, 'waited': (t.granted or now) - t.arrival, 'used': self.used(t.agent),
                 'elapsed': (now - t.granted) if t.granted else None, 'use': t.use, 'peak': t.peak, 'why': t.why,
-                'ending': t.how}
+                'ending': t.how, 'exe': t.exe() or self.kind_exe(t.kind)}
 
     def state(self):
         now = time.time()
         hist = []
+        kexe = dict(self.db.execute('SELECT kind, exe FROM kinds WHERE exe IS NOT NULL'))
         for r in self.db.execute('SELECT id, label, what, kind, game, queued, started, ended, how, peak_cpu, avg_cpu, '
-                                 'peak_ram, peak_vram FROM tasks WHERE ended IS NOT NULL ORDER BY ended DESC LIMIT 80'):
+                                 'peak_ram, peak_vram, exe FROM tasks WHERE ended IS NOT NULL ORDER BY ended DESC LIMIT 80'):
             name, sid = self.who(r[1])
             hist.append({'id': r[0], 'agent': name, 'sid': sid, 'what': r[2], 'kind': r[3], 'game': r[4],
                          'queued': r[5], 'waited': (r[6] - r[5]) if r[6] else None,
                          'secs': (r[7] - r[6]) if r[6] else None, 'ago': now - r[7], 'how': r[8],
-                         'cpu': r[10], 'ram': r[11], 'vram': r[12]})
+                         'cpu': r[10], 'ram': r[11], 'vram': r[12], 'exe': r[13] or kexe.get(r[3], '')})
         sess = []
         for agent, label, note, last in self.db.execute('SELECT agent, label, note, last FROM sessions '
                                                         'WHERE last > ? ORDER BY last DESC', (now - 7 * 86400,)):
@@ -694,6 +736,15 @@ def make_app(hub):
     async def state(_):
         return web.json_response(hub.state(), headers={'Cache-Control': 'no-store'})
 
+    async def exe_icon(req):
+        exe = req.query.get('exe', '')
+        if not exe or not hub.known_exe(exe):
+            raise web.HTTPNotFound()
+        png = await asyncio.get_running_loop().run_in_executor(None, exeicon.png_of, exe, os.path.join(DATA, 'icons'))
+        if not png:
+            raise web.HTTPNotFound()
+        return web.FileResponse(png, headers={'Cache-Control': 'max-age=86400'})
+
     async def cancel(req):
         if req.headers.get('X-Hub') != '1':                       # (a plain web page cannot send this header)
             return web.json_response({'ok': False}, status=403)
@@ -703,7 +754,7 @@ def make_app(hub):
     app = web.Application(client_max_size=110 * 1024 * 1024)
     app.router.add_static('/vendor', os.path.join(HERE, 'vendor'))
     app.add_routes([web.get('/', page), web.get('/favicon.ico', icon), web.get('/api/state', state),
-                    web.post('/api/cancel', cancel)] + hub.chat.routes() + hub.folders.routes() + hub.orch.routes() + hub.sched.routes())
+                    web.get('/api/exeicon', exe_icon), web.post('/api/cancel', cancel)] + hub.chat.routes() + hub.folders.routes() + hub.orch.routes() + hub.sched.routes())
     return app
 
 
