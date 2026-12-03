@@ -243,6 +243,8 @@
            font: inherit; font-size: calc(13px * var(--fs, 1)); }
   select:focus { outline: none; border-color: var(--acc); }
   tr.paused td { opacity: .55; }
+  [hidden] { display: none !important; }
+  .fixedtext { margin-top: 4px; line-height: 1.45; }
   .modelrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
   .msg.system .body, .msg.system .au { color: var(--dim); font-style: italic; }
   .tag { font-size: calc(10px * var(--fs, 1)); padding: 0 6px; border-radius: 8px; background: var(--panel2); color: var(--dim);
@@ -461,6 +463,7 @@
   <input type="text" id="rn-name" maxlength="32">
   <label for="rn-about">Short description (one line on what it works on)</label>
   <textarea id="rn-about" maxlength="140" rows="3"></textarea>
+  <div id="rn-fixed" hidden></div>
   <div style="color:var(--bad);font-size:calc(12px * var(--fs, 1));min-height:16px;margin-top:6px" id="rn-err"></div>
   <div class="row"><button id="rn-reset" title="Drop the Ready Room name: the agent goes by its official name again">Use official name</button><button id="rn-cancel">Cancel</button><button class="go" id="rn-go">Save</button></div>
 </dialog>
@@ -1461,7 +1464,10 @@ function renameAgent(a) {
     : ext ? 'The name this agent connected with. It cannot be changed here.'
     : 'The name Claude Code itself gave this session. It cannot be changed here; "@' + a.own + '" always reaches it too.';
   $('rn-name').value = a.handle; $('rn-err').textContent = '';
-  $('rn-name').disabled = $('rn-about').disabled = boss;                // (Pip's profile is fixed)
+  for (const id of ['rn-name', 'rn-about']) { $(id).hidden = boss; document.querySelector('label[for=' + id + ']').hidden = boss; }
+  $('rn-fixed').hidden = !boss;                                          // (Pip's profile is fixed: shown, not edited)
+  if (boss) $('rn-fixed').replaceChildren(h('label', {}, 'Name'), h('div', {class: 'fixedtext pipname'}, '@' + a.handle),
+                                          h('label', {}, 'Description'), h('div', {class: 'fixedtext'}, a.note));
   $('rn-go').hidden = $('rn-reset').hidden = boss; $('rn-cancel').textContent = boss ? 'Close' : 'Cancel';
   $('renamedlg').showModal(); $('rn-name').select();
 }
