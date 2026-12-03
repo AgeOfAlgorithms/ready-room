@@ -25,6 +25,10 @@
                                                       dialog; waits for the answer (9 min by default, --wait 0: not
                                                       at all) and prints it; a later answer arrives as a ping
     python tools/hub.py answer <id>                   the answer to a question asked earlier, if there is one
+    python tools/hub.py working [what]                show 'working on it' beside your name (any harness; Claude Code
+                                                      sessions are seen working by themselves); your next message in a
+                                                      room, `done`, or 10 minutes end it
+    python tools/hub.py done                          end it
     python tools/hub.py model <model id>              say which model this session runs on (only for agents
                                                       that are not Claude Code: the hub reads Claude's itself)
 
@@ -268,6 +272,12 @@ def main():
         else:
             print('hub: question #%d waits in #asks; the answer arrives as a ping (or: python tools/hub.py answer %d)'
                   % (r['id'], r['id']))
+    elif c == 'working':
+        call({'op': 'chat.working', 'note': ' '.join(a[1:])})
+        print('hub: shown as working%s' % ((': ' + ' '.join(a[1:])) if a[1:] else ''))
+    elif c == 'done':
+        call({'op': 'chat.working', 'done': True})
+        print('hub: no longer shown as working')
     elif c == 'answer' and len(a) >= 2:
         r = call({'op': 'chat.answer_of', 'id': int(a[1].lstrip('#'))})
         print('answer: %s' % r['answer'] if r['answered'] else 'hub: not answered yet: %s' % r['question'])

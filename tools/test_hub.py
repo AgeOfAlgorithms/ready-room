@@ -412,6 +412,21 @@ hub(B, 'say', 'late-room', 'on it')
 stt = {x['name']: x['state'] for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status']}
 check('... then as replied', 'replied' in stt.values(), stt)
 
+# an agent of any harness says it is working
+http('/api/chat/send', {'room': lr2, 'text': '@gemini-highlight-shorts can you look?'}, {'X-Hub': '1'})
+os.environ['HUB_AGENT'] = 'gemini-highlight-shorts'
+r = subprocess.run([PY, HUBCLI, 'working', 'reading the spec'], env=dict(BASE, HUB_AGENT='gemini-highlight-shorts'),
+                   capture_output=True, text=True, timeout=30)
+os.environ.pop('HUB_AGENT', None)
+time.sleep(16)                                                    # (past the 15 s of 'talked to the hub lately')
+stt = [x for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status'] if x['name'] == 'gemini-highlight-shorts']
+check('an agent outside Claude Code shows it is working, with what', stt and stt[0]['state'] == 'working'
+      and stt[0]['note'] == 'reading the spec', stt)
+subprocess.run([PY, HUBCLI, 'say', 'late-room', 'looked: fine'], env=dict(BASE, HUB_AGENT='gemini-highlight-shorts'),
+               capture_output=True, text=True, timeout=30)
+stt = [x for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status'] if x['name'] == 'gemini-highlight-shorts']
+check('... and its reply ends it', stt and stt[0]['state'] == 'replied', stt)
+
 # the user stars and deletes rooms
 st, body = http('/api/chat')
 rid = next(r['id'] for r in json.loads(body)['rooms'] if r['name'] == 'door-api')

@@ -54,6 +54,9 @@ TOOLS = [
                 'hub_answer.',
      S({'question': STR, 'options': {'type': 'array', 'items': STR}, 'multi': {'type': 'boolean'},
         'details': STR, 'wait_seconds': {'type': 'integer'}}, ['question'])),
+    ('hub_working', 'Show the user that you are working on what they asked in Ready Room (as "is working on it: '
+                    '<note>" beside your name). Call it when you start; your next message in a room ends it, or call it '
+                    'with done=true.', S({'note': STR, 'done': {'type': 'boolean'}})),
     ('hub_answer', 'The answer to a question you asked with hub_ask, if the user has given it.',
      S({'id': {'type': 'integer'}}, ['id'])),
     ('hub_schedule', 'Scheduled tasks: at set times the hub posts a task in #schedules and pings the agent (at most every '
@@ -150,6 +153,9 @@ def run(name, a):
         return ('answer: %s' % r['answer']) if r.get('answer') is not None else (
             'question #%d waits in the user\'s window; the answer will be in hub_inbox, or ask hub_answer with id %d'
             % (r['id'], r['id']))
+    if name == 'hub_working':
+        call({'op': 'chat.working', 'note': a.get('note') or '', 'done': bool(a.get('done'))})
+        return 'no longer shown as working' if a.get('done') else 'shown as working'
     if name == 'hub_answer':
         r = call({'op': 'chat.answer_of', 'id': int(a['id'])})
         return ('answer: %s' % r['answer']) if r['answered'] else 'not answered yet'
@@ -193,7 +199,8 @@ def main():
                    'serverInfo': {'name': 'hub', 'version': '0.2'},
                    'instructions': 'Chat rooms shared by the user\'s agent sessions on this PC. ' + NOTE + ' When '
                    'you need the user\'s decision, ask it with hub_ask (it shows in the user\'s Ready Room window) '
-                   'rather than in your own app.'}
+                   'rather than in your own app. When you start on something asked of you there, call hub_working '
+                   'with a few words, so the user sees you are on it.'}
         elif method == 'ping':
             res = {}
         elif method == 'tools/list':

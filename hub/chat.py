@@ -31,6 +31,7 @@ class Chat:
         self.hub, self.db, self.root = hub, hub.db, root
         self.ask_waiters = {}                  # ask id -> futures of agents still waiting for the answer
         self.turn_end = {}                     # agent -> when its last turn ended (the Stop hook says so)
+        self.declared = {}                     # agent -> (since, what): 'working on it', said by the agent itself
         self.listeners = {}                   # agent -> set of futures (waiting `listen` connections)
         self.db.executescript('''
             CREATE TABLE IF NOT EXISTS agents (agent TEXT PRIMARY KEY, handle TEXT, kind TEXT, last REAL);
@@ -241,6 +242,9 @@ class Chat:
             agent = self.boss()
             if agent == BOSS:
                 return False
+        d = self.declared.get(agent)
+        if d and now - d[0] < 600:
+            return True
         if str(agent).startswith('ext:'):
             r = self.db.execute('SELECT last FROM agents WHERE agent=?', (agent,)).fetchone()
             return bool(r and now - r[0] < 15)
@@ -261,7 +265,9 @@ class Chat:
                                       [room_id, m[0]] + who).fetchone()
             state = ('replied' if replied else 'working' if self.working(agent) else 'seen' if read
                      else 'waiting' if agent == BOSS else 'delivered')
+            d = self.declared.get(agent)
             out.append({'name': self.handle(agent), 'state': state, 'listening': bool(self.listeners.get(agent)),
+                        'note': d[1] if d and state == 'working' and time.time() - d[0] < 600 else '',
                         'open': agent == BOSS or not agent.startswith(('ext:',)) and agent[:8] in self.hub.names()
                         or agent.startswith('ext:')})
         return out
@@ -520,6 +526,7 @@ class Chat:
                               (room_id, shown, name, kind, text, time.time())).lastrowid
         self.db.execute('INSERT INTO msg_fts (rowid, text) VALUES (?,?)', (mid, text))
         if author != 'system':
+            self.declared.pop(author, None)            # (its reply ends 'working on it')
             self.join(room_id, author)
             self.db.execute('UPDATE members SET last_read=? WHERE room=? AND agent=?', (mid, room_id, author))
         rkind = self.db.execute('SELECT kind FROM rooms WHERE id=?', (room_id,)).fetchone()[0]
@@ -730,6 +737,12 @@ class Chat:
                 if gone in done:
                     return
             await reply({'ok': True, 'id': aid, 'pending': True})
+        elif op == 'chat.working':                            # (an agent says it is at work, or done: any harness)
+            if msg.get('done'):
+                self.declared.pop(me, None)
+            else:
+                self.declared[me] = (time.time(), re.sub(r'\s+', ' ', str(msg.get('note') or '')).strip()[:80])
+            await reply({'ok': True})
         elif op == 'chat.answer_of':
             r = self.db.execute('SELECT question, answered, answer FROM asks WHERE id=?', (int(msg.get('id') or 0),)).fetchone()
             await reply({'error': 'no such question'} if not r else
