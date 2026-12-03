@@ -278,7 +278,7 @@
   .typing b { color: var(--fg); font-weight: 600; }
   .typing .dots::after { content: '\2026'; display: inline-block; width: 1.1em; text-align: left; animation: dots 1.2s steps(4) infinite;
                          overflow: hidden; vertical-align: bottom; }
-  @keyframes dots { 0% { width: 0; } 100% { width: 1.1em; } }
+  @keyframes dots { 0% { clip-path: inset(0 100% 0 0); } 100% { clip-path: inset(0 0 0 0); } }   /* (a fixed width: the words never move) */
   .avwrap.working::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid var(--ok);
                            animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
