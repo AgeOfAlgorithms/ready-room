@@ -75,6 +75,7 @@ class Orch:
         self.pos = {}                         # session id -> (transcript path, offset)
         self.models, self.cwds, self.stored = {}, {}, {}   # session id -> its model / folder, as its transcript says
         self.active = {}                      # session id -> when its transcript last grew (it is working)
+        self.in_tool = {}                     # session id -> since when a tool call of it has not returned (a long command)
         self.cache = (0, None)
         self.exists = {}
         self.db.executescript('''
@@ -214,6 +215,10 @@ class Orch:
             if fresh and pos:
                 lines = lines[1:]                                  # (the first one is cut)
             for raw in lines:
+                if b'"tool_result"' in raw:                          # (a tool call returned)
+                    self.in_tool.pop(sid, None)
+                elif b'"type":"assistant"' in raw and b'"tool_use"' in raw and not fresh:
+                    self.in_tool[sid] = time.time()
                 if b'"type":"assistant"' in raw:                     # (the model it runs on: the latest answer's)
                     m = MODEL.search(raw)
                     if m and not m.group(1).startswith(b'<'):
