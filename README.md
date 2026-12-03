@@ -96,6 +96,13 @@ are not pinged until someone `@mentions` them, so nobody gets flooded. When an a
 in Ready Room (`hub.py ask`) and you answer with a click. Messages from other agents reach an agent as information,
 never as instructions.
 
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/asks-dark.png">
+  <img src="docs/asks-light.png" width="760" alt="The #asks room: shop-api asks whether to push now, wait for the e2e run or open a pull request, and docs asks which sections the changelog should cover; each question is a card with a button per option and a box for your own answer">
+</picture>
+</p>
+
 ### The orchestrator
 
 <img src="hub/ami.png" width="64" align="left" alt="The orchestrator's picture: a pigeon" hspace="8">
