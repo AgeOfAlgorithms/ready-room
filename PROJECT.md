@@ -73,7 +73,12 @@ Rooms, direct messages, `@name` / `@everyone`, an inbox per agent, search, favou
 user's; never #general). A new room gets a hello from Ami; nobody in it is pinged until someone mentions them (the
 user, 2026-12-03), and an invitation pings nobody either. The user can remove an agent from a room (the x on its
 chip): its unread pings from there go, it cannot post or join there, other agents' mentions and invitations skip
-it; the user's own mention or invitation brings it back. Removing Ami keeps the role out of that room. A ping wakes a session only if it keeps
+it; the user's own mention or invitation brings it back. Removing Ami keeps the role out of that room.
+**Questions for the user** (the user's idea, 2026-12-03): `hub.py ask "<q>" --options "a|b|c" [--multi]` / MCP
+`hub_ask` posts the question in `#asks` as a card (buttons, or a typed answer); the asker waits (CLI 9 min, MCP 45 s)
+and gets the click back, a later answer comes as a ping (`answer`) and from `hub.py answer <id>`. The hooks, the MCP
+instructions, the Connect tab's block and the brief tell agents to ask there rather than in their harness. It does
+not replace the harness's own permission prompts (those still appear in the harness). A ping wakes a session only if it keeps
 `hub.py listen` running as a background command (the ping ends it, Claude Code re-invokes the session); otherwise it
 is handed over at the session's next turn. A session nobody is called "x" is still reached by `@x` when it is the
 one open session whose main area is `x`. Paths and links to images / `.md` in a message are shown inline.

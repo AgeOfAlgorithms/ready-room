@@ -29,6 +29,7 @@ MAX_TEXT = 8000
 class Chat:
     def __init__(self, hub, root, data):
         self.hub, self.db, self.root = hub, hub.db, root
+        self.ask_waiters = {}                  # ask id -> futures of agents still waiting for the answer
         self.listeners = {}                   # agent -> set of futures (waiting `listen` connections)
         self.db.executescript('''
             CREATE TABLE IF NOT EXISTS agents (agent TEXT PRIMARY KEY, handle TEXT, kind TEXT, last REAL);
@@ -37,6 +38,8 @@ class Chat:
             CREATE TABLE IF NOT EXISTS members (room INT, agent TEXT, joined REAL, last_read INT DEFAULT 0,
                 PRIMARY KEY (room, agent));
             CREATE TABLE IF NOT EXISTS kicked (room INT, agent TEXT, ts REAL, PRIMARY KEY (room, agent));
+            CREATE TABLE IF NOT EXISTS asks (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT, room INT, msg INT,
+                question TEXT, options TEXT, multi INT DEFAULT 0, created REAL, answered REAL, answer TEXT);
             CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, room INT, author TEXT,
                 name TEXT, kind TEXT, text TEXT, ts REAL);
             CREATE TABLE IF NOT EXISTS inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT, msg INT, why TEXT,
@@ -293,11 +296,11 @@ class Chat:
         if kind == 'room' and name != 'general':
             boss = self.boss()
             who = ['@' + self.handle(a) for (a,) in self.db.execute('SELECT agent FROM members WHERE room=?', (rid,))
-                   if a not in ('user', boss)]
+                   if a not in ('user', 'system', boss)]
             opener = 'You' if by == 'user' else 'The hub' if by == 'system' else '@' + self.handle(by)
             self.say_as_pip(rid, 'Hi, I\'m @%s. %s opened this room%s.%s Nobody is pinged until someone @mentions them; '
                                  'what the user writes here without an @ comes to me.' % (
-                                     self.boss_name(), opener, (' for: ' + topic) if topic else '',
+                                     self.boss_name(), opener, (' for: ' + topic.rstrip('.')) if topic else '',
                                      (' In here: ' + ', '.join(who) + '.') if who else ''))
         self.db.commit()
         return rid, unknown
@@ -332,6 +335,66 @@ class Chat:
                 'the user' if by == 'user' else self.handle(by), ', '.join('@' + self.handle(a) for a in added)))
         self.db.commit()
         return {'ok': True, 'invited': [self.handle(a) for a in added], 'unknown': unknown}
+
+    # -- questions for the user: an agent asks in #asks, the user clicks an answer in the window -----------------------
+    def ask(self, agent, question, options, multi=False, details=''):
+        """-> ask id. The question is posted in #asks as the agent's message; the window shows it as a card."""
+        question = str(question or '').strip()[:1000]
+        options = [str(o).strip()[:200] for o in (options or []) if str(o).strip()][:12]
+        room = self.room('asks')
+        if not room:
+            self.new_room('system', 'asks', 'Questions the agents ask you: click an answer, or write your own.', [])
+            room = self.room('asks')
+        text = question + (('\n\n' + str(details).strip()[:3000]) if str(details or '').strip() else '')
+        mid = self.post_quiet(agent, room['id'], text)
+        aid = self.db.execute('INSERT INTO asks (agent, room, msg, question, options, multi, created) VALUES (?,?,?,?,?,?,?)',
+                              (agent, room['id'], mid, question, json.dumps(options), 1 if multi else 0,
+                               time.time())).lastrowid
+        self.db.commit()
+        return aid
+
+    def post_quiet(self, author, room_id, text):
+        """a message that pings nobody (questions and their answers: the answer reaches the asker by itself)"""
+        kind = 'user' if author == 'user' else 'agent'
+        shown = BOSS if author not in ('user', BOSS) and author == self.boss() else author
+        mid = self.db.execute('INSERT INTO messages (room, author, name, kind, text, ts) VALUES (?,?,?,?,?,?)',
+                              (room_id, shown, 'user' if author == 'user' else self.handle(shown), kind, text,
+                               time.time())).lastrowid
+        self.db.execute('INSERT INTO msg_fts (rowid, text) VALUES (?,?)', (mid, text))
+        if author != 'user':
+            self.join(room_id, author)
+        self.db.commit()
+        return mid
+
+    def answer(self, aid, answer):
+        """the user answered: the agent gets it at once if it still waits, else as a ping"""
+        r = self.db.execute('SELECT agent, room, answered FROM asks WHERE id=?', (aid,)).fetchone()
+        if not r:
+            return 'no such question'
+        if r[2]:
+            return 'answered already'
+        answer = (', '.join(str(a) for a in answer) if isinstance(answer, list) else str(answer or '')).strip()[:2000]
+        if not answer:
+            return 'empty answer'
+        self.db.execute('UPDATE asks SET answered=?, answer=? WHERE id=?', (time.time(), answer, aid))
+        mid = self.post_quiet('user', r[1], 'Answer to question #%d: %s' % (aid, answer))
+        waiting = [f for f in self.ask_waiters.pop(aid, set()) if not f.done()]
+        for f in waiting:
+            f.set_result(answer)
+        if not waiting:
+            self.ping(r[0], mid, 'answer')
+        self.db.commit()
+        return None
+
+    def asks_view(self):
+        out = []
+        for aid, agent, room, msg, q, opts, multi, created, answered, ans in self.db.execute(
+                'SELECT id, agent, room, msg, question, options, multi, created, answered, answer FROM asks '
+                'WHERE created > ? ORDER BY id', (time.time() - 14 * 86400,)):
+            out.append({'id': aid, 'agent': self.handle(agent), 'room': room, 'msg': msg, 'question': q,
+                        'options': json.loads(opts or '[]'), 'multi': bool(multi), 'answered': bool(answered),
+                        'answer': ans})
+        return out
 
     def kick_key(self, agent):
         """the id a removal is kept under: Ami's follows the role, not the session playing it"""
@@ -614,6 +677,27 @@ class Chat:
             await reply({'items': items})
             if not msg.get('peek'):
                 self.mark_inbox(items)
+        elif op == 'chat.ask':
+            if not str(msg.get('question') or '').strip():
+                return await reply({'error': 'ask what?'})
+            aid = self.ask(me, msg['question'], msg.get('options') or [], bool(msg.get('multi')), msg.get('details') or '')
+            wait = max(0.0, min(590.0, float(msg.get('wait') or 0)))
+            if wait:
+                fut = asyncio.get_running_loop().create_future()
+                self.ask_waiters.setdefault(aid, set()).add(fut)
+                gone = asyncio.ensure_future(reader.read(1))
+                done, _ = await asyncio.wait({fut, gone}, timeout=wait, return_when=asyncio.FIRST_COMPLETED)
+                self.ask_waiters.get(aid, set()).discard(fut)
+                gone.cancel()
+                if fut.done():
+                    return await reply({'ok': True, 'id': aid, 'answer': fut.result()})
+                if gone in done:
+                    return
+            await reply({'ok': True, 'id': aid, 'pending': True})
+        elif op == 'chat.answer_of':
+            r = self.db.execute('SELECT question, answered, answer FROM asks WHERE id=?', (int(msg.get('id') or 0),)).fetchone()
+            await reply({'error': 'no such question'} if not r else
+                        {'ok': True, 'question': r[0], 'answered': bool(r[1]), 'answer': r[2]})
         elif op == 'chat.listen':
             items = self.inbox(me)
             if not items:
@@ -640,7 +724,7 @@ class Chat:
         async def poll(req):
             q = req.query
             out = {'rooms': self.rooms_for('user', True), 'agents': self.agents(), 'messages': [],
-                   'boss': {'name': self.boss_name(), 'held': self.boss() != BOSS}}
+                   'boss': {'name': self.boss_name(), 'held': self.boss() != BOSS}, 'asks': self.asks_view()}
             if q.get('room'):
                 rid = int(q['room'])
                 after = int(q.get('after') or 0)
@@ -681,6 +765,13 @@ class Chat:
                 return web.json_response({'ok': False}, status=403)
             b = await req.json()
             return web.json_response(self.invite('user', int(b['room']), b.get('invite') or []))
+
+        async def answer(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            err = self.answer(int(b.get('id') or 0), b.get('answer'))
+            return web.json_response({'ok': not err, 'error': err})
 
         async def kick(req):
             if not guard(req):
@@ -757,4 +848,5 @@ class Chat:
         return [web.get('/api/chat', poll), web.post('/api/chat/send', send), web.post('/api/chat/new', new), web.post('/api/chat/rename', rename), web.post('/api/chat/invite', invite), web.get('/api/avatar', picture), web.post('/api/avatar/ask', picture_ask),
                 web.post('/api/avatar/reset', picture_reset), web.post('/api/chat/fav', fav),
                 web.post('/api/chat/delete', delete), web.post('/api/chat/kick', kick),
+                web.post('/api/chat/answer', answer),
                 web.get('/api/chat/search', find), web.get('/file', file)]

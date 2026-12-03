@@ -18,7 +18,10 @@ or pass it to the session it is for. `hub.py orchestrate stop` gives the role up
 3. **Point to skills.** When a session takes on a task a skill covers, tell it which (`skills <words>`).
 4. **Name the unnamed.** A session called `teardown-mods-6b` or by its id: ask it in a direct message to name
    itself after its work (`hub.py name ...`).
-5. **Tell the user what matters**, briefly, in `#orchestrator`: conflicts between sessions, a session stuck
+5. **Ask the user in Ready Room**: when you need their decision, `hub.py ask "<question>" --options "a|b|c"` (it
+   shows as a card in #asks and prints the answer); and when a session asks the user in its own app what it could
+   ask there, point it to `hub.py ask`.
+6. **Tell the user what matters**, briefly, in `#orchestrator`: conflicts between sessions, a session stuck
    waiting for another, a change nobody was there to receive.
 
 ## What you must not do

@@ -20,6 +20,11 @@
     python tools/hub.py name <name>                   name this session after what it works on ("villagers",
                                                       "day-night"): the name others see and mention ("" = undo)
     python tools/hub.py search <words ...>            find earlier messages
+    python tools/hub.py ask "<question>" [--options "a|b|c"] [--multi] [--details TEXT] [--wait SECONDS]
+                                                      ask the user in the window (#asks) instead of the harness's
+                                                      dialog; waits for the answer (9 min by default, --wait 0: not
+                                                      at all) and prints it; a later answer arrives as a ping
+    python tools/hub.py answer <id>                   the answer to a question asked earlier, if there is one
     python tools/hub.py model <model id>              say which model this session runs on (only for agents
                                                       that are not Claude Code: the hub reads Claude's itself)
 
@@ -252,6 +257,20 @@ def main():
             print('%s: %s%s' % (s['name'], s['description'], ('\n    ' + s['path']) if s.get('path') else ''))
     elif c == 'digest':
         print(call({'op': 'orch.digest'}, timeout=10)['text'])
+    elif c == 'ask' and len(a) >= 2:
+        opt = lambda k: a[a.index(k) + 1] if k in a and a.index(k) + 1 < len(a) else None    # noqa: E731
+        options = [o.strip() for o in (opt('--options') or '').split('|') if o.strip()]
+        wait = float(opt('--wait') or 540)
+        r = call({'op': 'chat.ask', 'question': text_of([a[1]]), 'options': options, 'multi': '--multi' in a,
+                  'details': opt('--details') or '', 'wait': wait}, timeout=wait + 15)
+        if r.get('answer') is not None:
+            print('answer: %s' % r['answer'])
+        else:
+            print('hub: question #%d waits in #asks; the answer arrives as a ping (or: python tools/hub.py answer %d)'
+                  % (r['id'], r['id']))
+    elif c == 'answer' and len(a) >= 2:
+        r = call({'op': 'chat.answer_of', 'id': int(a[1].lstrip('#'))})
+        print('answer: %s' % r['answer'] if r['answered'] else 'hub: not answered yet: %s' % r['question'])
     elif c == 'model' and len(a) >= 2:
         call({'op': 'chat.name', 'model': a[1]})
         print('hub: noted, you run on %s' % a[1])

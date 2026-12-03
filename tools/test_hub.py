@@ -375,6 +375,31 @@ check('... and another agent\'s mention does not bring it back', 'bbbbbbbb' not 
 http('/api/chat/send', {'room': lr, 'text': '@bbbbbbbb come back'}, {'X-Hub': '1'})
 check('the user\'s mention brings it back', 'come back' in hub(B, 'inbox'))
 
+# questions for the user: asked in #asks, answered in the window
+out = hub(A, 'ask', 'Push now or wait for the tests?', '--options', 'push now|wait', '--wait', '0')
+check('an agent asks the user a question', 'question #1 waits in #asks' in out, out)
+asks = json.loads(http('/api/chat')[1])['asks']
+check('the window gets it with its options', asks and asks[0]['options'] == ['push now', 'wait'] and not asks[0]['answered'], asks)
+st, body = http('/api/chat/answer', {'id': 1, 'answer': 'wait'})
+check('answering without the window\'s header is refused', st == 403, st)
+http('/api/chat/answer', {'id': 1, 'answer': 'wait'}, {'X-Hub': '1'})
+check('a later answer arrives as a ping', 'Answer to question #1: wait' in hub(A, 'inbox'))
+check('... and by asking for it', 'answer: wait' in hub(A, 'answer', '1'))
+import threading
+res = {}
+th = threading.Thread(target=lambda: res.setdefault('out', hub(B, 'ask', 'Which room?', '--options', 'a|b', '--wait', '30')))
+th.start()
+time.sleep(2.5)
+aid = max(a['id'] for a in json.loads(http('/api/chat')[1])['asks'])
+http('/api/chat/answer', {'id': aid, 'answer': 'b'}, {'X-Hub': '1'})
+th.join(40)
+check('a waiting agent gets the answer straight away', 'answer: b' in res.get('out', ''), res)
+check('... and no extra ping for it', 'Answer to question' not in hub(B, 'inbox'))
+st, body = http('/api/chat/answer', {'id': aid, 'answer': 'a'}, {'X-Hub': '1'})
+check('a question is answered once', not json.loads(body)['ok'], body)
+code, out = hook(A, 'start')
+check('the hooks tell sessions to ask in Ready Room', 'hub.py ask' in out, out[-300:])
+
 # the user stars and deletes rooms
 st, body = http('/api/chat')
 rid = next(r['id'] for r in json.loads(body)['rooms'] if r['name'] == 'door-api')

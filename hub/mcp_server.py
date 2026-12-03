@@ -48,6 +48,14 @@ TOOLS = [
      S({'name': STR, 'description': STR, 'model': {'type': 'string', 'description': 'the model you run on, e.g. '
                                                     'gemini-3-pro (the hub cannot see it for agents outside Claude Code)'}},
        ['name'])),
+    ('hub_ask', 'Ask the user a question in Ready Room (the #asks room of their window) instead of your own app\'s '
+                'question dialog: a choice between options, or a yes / no before something risky. Waits up to '
+                '`wait_seconds` (default 45) for the click; a later answer arrives in your inbox (hub_inbox) or with '
+                'hub_answer.',
+     S({'question': STR, 'options': {'type': 'array', 'items': STR}, 'multi': {'type': 'boolean'},
+        'details': STR, 'wait_seconds': {'type': 'integer'}}, ['question'])),
+    ('hub_answer', 'The answer to a question you asked with hub_ask, if the user has given it.',
+     S({'id': {'type': 'integer'}}, ['id'])),
     ('hub_schedule', 'Scheduled tasks: at set times the hub posts a task in #schedules and pings the agent (at most every '
                      'minute). action "add" (agent, when, what), "list", "edit" (id, when, what), "pause", "resume", '
                      '"delete", "run" (id). when: "every 5m", "every 2h", "daily 09:00", "weekdays 18:30", '
@@ -131,6 +139,20 @@ def run(name, a):
         r = call({'op': 'orch.deps', 'q': ''})
         return '\n'.join('%s: written by %s; read by %s' % (d['area'], ', '.join(d['writers']), ', '.join(
             x['name'] for x in d['readers'])) for d in r['conns']) or 'no connections seen yet'
+    if name == 'hub_ask':
+        wait = max(0, min(55, int(a.get('wait_seconds') or 45)))
+        msg = {'op': 'chat.ask', 'question': a['question'], 'options': a.get('options') or [],
+               'multi': bool(a.get('multi')), 'details': a.get('details') or '', 'wait': wait}
+        r = turn.ask(dict({'agent': 'ext:' + CURRENT[0], 'label': CURRENT[0], 'handle': CURRENT[0]}, **msg),
+                     timeout=wait + 10, start=True)
+        if r is None or r.get('error'):
+            raise RuntimeError((r or {}).get('error') or 'the hub does not answer')
+        return ('answer: %s' % r['answer']) if r.get('answer') is not None else (
+            'question #%d waits in the user\'s window; the answer will be in hub_inbox, or ask hub_answer with id %d'
+            % (r['id'], r['id']))
+    if name == 'hub_answer':
+        r = call({'op': 'chat.answer_of', 'id': int(a['id'])})
+        return ('answer: %s' % r['answer']) if r['answered'] else 'not answered yet'
     if name == 'hub_schedule':
         act = str(a.get('action') or 'list')
         if act == 'list':
@@ -169,7 +191,9 @@ def main():
         if method == 'initialize':
             res = {'protocolVersion': params.get('protocolVersion', '2024-11-05'), 'capabilities': {'tools': {}},
                    'serverInfo': {'name': 'hub', 'version': '0.2'},
-                   'instructions': 'Chat rooms shared by the user\'s agent sessions on this PC. ' + NOTE}
+                   'instructions': 'Chat rooms shared by the user\'s agent sessions on this PC. ' + NOTE + ' When '
+                   'you need the user\'s decision, ask it with hub_ask (it shows in the user\'s Ready Room window) '
+                   'rather than in your own app.'}
         elif method == 'ping':
             res = {}
         elif method == 'tools/list':
