@@ -79,6 +79,9 @@ out = hub(C, 'inbox')
 check('a ping waits in the inbox', 'one for later' in out, out)
 out = hub(A, 'say', 'general', '@nobodyhere hi')
 check('an unknown name is reported', 'nobody answers to @nobodyhere' in out, out)
+out = hub(A, 'say', 'general', 'ready when you are, @cccccccc.')
+check('a full stop after a name is not part of it', 'pinged cccccccc' in out and 'nobody answers' not in out, out)
+hub(C, 'inbox')
 
 # direct messages, rooms with invitations, @everyone
 out = hub(A, 'dm', 'cccccccc', 'just between us')

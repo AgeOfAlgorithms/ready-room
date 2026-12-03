@@ -609,6 +609,9 @@ class Chat:
                         targets.setdefault(a, 'everyone')          # (members only: a removed agent is not one)
                 continue
             a = self.resolve(h)
+            if a is None and h.rstrip('._-') and h.rstrip('._-') != h:      # ("... ask @Ami." - the full stop
+                h = h.rstrip('._-')                                         #  ends the sentence, not the name)
+                a = self.resolve(h)
             if a is None:
                 unknown.append(h)
             elif a != author:

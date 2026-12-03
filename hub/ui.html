@@ -1156,7 +1156,7 @@ const TOKEN = new RegExp([
   '(\\[[^\\]\\n]+\\]\\([^)\\n]+\\))',                                   // 3 [text](target)
   '(https?:\\/\\/[^\\s<>)]+)',                                          // 4 url
   '((?:[A-Za-z]:[\\\\/])[^\\s"\'<>|*?`]*[^\\s"\'<>|*?`.,;:!)])',              // 5 a local path (a file or a folder)
-  '((?<![\\w/\\\\.])@[A-Za-z0-9][\\w.\\-]*)'                            // 6 mention
+  '((?<![\\w/\\\\.])@[A-Za-z0-9](?:[\\w.\\-]*\\w)?)'                     // 6 mention (not a full stop after it)
 ].join('|'), 'gi');
 function inline(text, files) {
   const out = []; let at = 0, m;
