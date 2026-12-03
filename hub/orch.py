@@ -74,6 +74,7 @@ class Orch:
         self.pending = []                     # (agent, rel, dst, ts) found by the tailer, stored by tick()
         self.pos = {}                         # session id -> (transcript path, offset)
         self.models, self.cwds, self.stored = {}, {}, {}   # session id -> its model / folder, as its transcript says
+        self.active = {}                      # session id -> when its transcript last grew (it is working)
         self.cache = (0, None)
         self.exists = {}
         self.db.executescript('''
@@ -201,6 +202,8 @@ class Orch:
             if size == pos:
                 self.pos[sid] = (path, pos)
                 continue
+            if not fresh:
+                self.active[sid] = time.time()
             with open(path, 'rb') as fh:
                 fh.seek(pos)
                 chunk = fh.read(min(size - pos, 8_000_000))
@@ -258,7 +261,7 @@ class Orch:
                 self.tail_once()
             except Exception as e:
                 self.log('orch tail:', repr(e))
-            time.sleep(5)
+            time.sleep(2)                     # (often enough to show 'working' while a session works)
 
     def slow_loop(self):
         while True:

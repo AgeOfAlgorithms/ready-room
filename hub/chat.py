@@ -30,6 +30,7 @@ class Chat:
     def __init__(self, hub, root, data):
         self.hub, self.db, self.root = hub, hub.db, root
         self.ask_waiters = {}                  # ask id -> futures of agents still waiting for the answer
+        self.turn_end = {}                     # agent -> when its last turn ended (the Stop hook says so)
         self.listeners = {}                   # agent -> set of futures (waiting `listen` connections)
         self.db.executescript('''
             CREATE TABLE IF NOT EXISTS agents (agent TEXT PRIMARY KEY, handle TEXT, kind TEXT, last REAL);
@@ -232,6 +233,39 @@ class Chat:
         self.db.commit()
         return None
 
+    def working(self, agent):
+        """is the agent at work right now? A Claude Code session: its transcript grew in the last seconds and its turn
+        has not ended since. Any other agent: it talked to the hub in the last seconds."""
+        now = time.time()
+        if agent == BOSS:
+            agent = self.boss()
+            if agent == BOSS:
+                return False
+        if str(agent).startswith('ext:'):
+            r = self.db.execute('SELECT last FROM agents WHERE agent=?', (agent,)).fetchone()
+            return bool(r and now - r[0] < 15)
+        orch = getattr(self.hub, 'orch', None)
+        a = orch.active.get(agent, 0) if orch else 0
+        return now - a < 12 and a > self.turn_end.get(agent, 0) + 1.5
+
+    def message_status(self, room_id):
+        """what became of the user's last message in a room, per agent it pinged: delivered, seen, working, replied"""
+        m = self.db.execute("SELECT id, ts FROM messages WHERE room=? AND author='user' ORDER BY id DESC LIMIT 1",
+                            (room_id,)).fetchone()
+        if not m or time.time() - m[1] > 1800:
+            return []
+        out, boss = [], self.boss()
+        for agent, read in self.db.execute('SELECT agent, read FROM inbox WHERE msg=? ORDER BY id', (m[0],)).fetchall():
+            who = [agent] + ([BOSS] if agent == boss and agent != BOSS else [])
+            replied = self.db.execute('SELECT 1 FROM messages WHERE room=? AND id>? AND author IN (%s)' % ','.join('?' * len(who)),
+                                      [room_id, m[0]] + who).fetchone()
+            state = ('replied' if replied else 'working' if self.working(agent) else 'seen' if read
+                     else 'waiting' if agent == BOSS else 'delivered')
+            out.append({'name': self.handle(agent), 'state': state, 'listening': bool(self.listeners.get(agent)),
+                        'open': agent == BOSS or not agent.startswith(('ext:',)) and agent[:8] in self.hub.names()
+                        or agent.startswith('ext:')})
+        return out
+
     def boss_about(self):
         return BOSS_ABOUT
 
@@ -249,7 +283,7 @@ class Chat:
                  'note': self.about(agent), 'described': bool(about), 'ago': now - last,
                  'works': self.hub.orch.projects_of(agent)[:3] if getattr(self.hub, 'orch', None) else [],
                  'open': kind != 'claude' or agent[:8] in names,
-                 'listening': bool(self.listeners.get(agent)), 'model': model or '',
+                 'listening': bool(self.listeners.get(agent)), 'model': model or '', 'working': self.working(agent),
                  'folder': folder, 'folder_model': folders.model_of(folder) if folder else None}
             if agent == holder:
                 boss = a
@@ -261,7 +295,7 @@ class Chat:
                        'boss': True, 'held': bool(boss), 'holder': holder if boss else None,
                        'pic': '%08x' % (hash(svg) & 0xffffffff), 'drawn': False, 'note': self.boss_about(),
                        'described': True, 'ago': b.get('ago', 0), 'works': [], 'open': b.get('open', False),
-                       'listening': b.get('listening', False), 'model': b.get('model', ''),
+                       'listening': b.get('listening', False), 'model': b.get('model', ''), 'working': b.get('working', False),
                        'folder': b.get('folder'), 'folder_model': b.get('folder_model')})
         return out
 
@@ -639,6 +673,8 @@ class Chat:
                          'notices': self.hub.orch.unseen_notices(me) if msg.get('take') else []})
             if msg.get('take'):
                 self.mark_inbox(items)
+            if msg.get('stop'):
+                self.turn_end[me] = time.time()
         elif op == 'chat.avatar':
             err = self.set_picture(me, msg.get('svg') or '')
             await reply({'error': err} if err else {'ok': True, 'name': self.handle(me), 'own': bool(msg.get('svg'))})
@@ -727,6 +763,7 @@ class Chat:
                    'boss': {'name': self.boss_name(), 'held': self.boss() != BOSS}, 'asks': self.asks_view()}
             if q.get('room'):
                 rid = int(q['room'])
+                out['status'] = self.message_status(rid)
                 after = int(q.get('after') or 0)
                 out['messages'] = self.read('user', rid, 200, after if after else None, mark=q.get('seen') == '1')
             return web.json_response(out, headers={'Cache-Control': 'no-store'})

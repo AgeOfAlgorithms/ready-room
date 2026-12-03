@@ -75,6 +75,12 @@ user's; never #general). A new room gets a hello from Ami; nobody in it is pinge
 user, 2026-12-03), and an invitation pings nobody either. The user can remove an agent from a room (the x on its
 chip): its unread pings from there go, it cannot post or join there, other agents' mentions and invitations skip
 it; the user's own mention or invitation brings it back. Removing Ami keeps the role out of that room.
+**What became of a message**: above the message box, per agent the user's last message in the room pinged: got it
+(listening / at its next turn / closed), has seen it (its inbox handed it over), is working on it (a Claude Code
+session's transcript grew in the last 12 s and its turn has not ended - the Stop hook says when it ends; other
+agents: talked to the hub in the last 15 s), and gone once it replies in the room. Working agents get a pulsing ring
+in the Agents list. The tailer runs every 2 s for this.
+
 **Questions for the user** (the user's idea, 2026-12-03): `hub.py ask "<q>" --options "a|b|c" [--multi]` / MCP
 `hub_ask` posts the question in `#asks` as a card (buttons, or a typed answer); the asker waits (CLI 9 min, MCP 45 s)
 and gets the click back, a later answer comes as a ping (`answer`) and from `hub.py answer <id>`. The hooks, the MCP
@@ -157,7 +163,9 @@ and Match Windows. The graph's canvas reads its colours from the same variables.
 - Test with `TURN_PORT` / `TURN_DIR` / `TURN_TEST=1` (the tests do). Stop test processes by a marker of your own,
   never by a pattern that could match a real session's `turn.py run`.
 - The graph zooms with Ctrl + scroll and the + / - buttons only, so a plain scroll moves the page (the user).
-- Restart the live hub only when nothing runs or waits; start it through the shortcut (or WMI
+- Restart the live hub with `python tools/restart_hub.py`: it refuses while a task runs or waits or a game no task
+  owns is open (a restart loses a running turn: its command finishes, but untracked, with no cap). Otherwise: only
+  when nothing runs or waits; start it through the shortcut (or WMI
   `Win32_Process.Create`) so it outlives the session that started it. The page reloads itself when `ui.html`
   changes; Python changes need the restart.
 - New colours and font sizes in `ui.html` go through the CSS variables (`--fs`, the theme variables), or they will

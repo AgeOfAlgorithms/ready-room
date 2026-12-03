@@ -400,6 +400,18 @@ check('a question is answered once', not json.loads(body)['ok'], body)
 code, out = hook(A, 'start')
 check('the hooks tell sessions to ask in Ready Room', 'hub.py ask' in out, out[-300:])
 
+# what became of the user's message: delivered, seen, working, replied
+lr2 = next(r['id'] for r in json.loads(http('/api/chat')[1])['rooms'] if r['name'] == 'late-room')
+http('/api/chat/send', {'room': lr2, 'text': '@bbbbbbbb status check'}, {'X-Hub': '1'})
+stt = {x['name']: x['state'] for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status']}
+check('a message the agent has not picked up shows as delivered', 'delivered' in stt.values(), stt)
+hub(B, 'inbox')
+stt = {x['name']: x['state'] for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status']}
+check('... then as seen', 'seen' in stt.values(), stt)
+hub(B, 'say', 'late-room', 'on it')
+stt = {x['name']: x['state'] for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status']}
+check('... then as replied', 'replied' in stt.values(), stt)
+
 # the user stars and deletes rooms
 st, body = http('/api/chat')
 rid = next(r['id'] for r in json.loads(body)['rooms'] if r['name'] == 'door-api')
