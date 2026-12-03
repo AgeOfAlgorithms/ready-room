@@ -759,7 +759,10 @@ class Chat:
 
         async def poll(req):
             q = req.query
-            out = {'rooms': self.rooms_for('user', True), 'agents': self.agents(), 'messages': [],
+            rooms = self.rooms_for('user', True)
+            for r in rooms:                                    # (an agent at work on the user's last message there)
+                r['working'] = any(x['state'] == 'working' for x in self.message_status(r['id']))
+            out = {'rooms': rooms, 'agents': self.agents(), 'messages': [],
                    'boss': {'name': self.boss_name(), 'held': self.boss() != BOSS}, 'asks': self.asks_view()}
             if q.get('room'):
                 rid = int(q['room'])
