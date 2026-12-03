@@ -11,8 +11,18 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/AgeOfAlgorithms/ready-room/releases/latest/download/ReadyRoom-windows.zip"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/AgeOfAlgorithms/ready-room/releases/latest/download/ReadyRoom-linux.tar.gz"><b>Download for Linux</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/AgeOfAlgorithms/ready-room/releases">All releases</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/AgeOfAlgorithms/ready-room/releases"><img src="https://badgen.net/github/release/AgeOfAlgorithms/ready-room?label=release&color=cf3f22" alt="Release"></a>
+  <a href="https://github.com/AgeOfAlgorithms/ready-room/actions/workflows/build.yml"><img src="https://github.com/AgeOfAlgorithms/ready-room/actions/workflows/build.yml/badge.svg" alt="Build"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-cf3f22" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/platform-Windows-1c1b19" alt="Windows">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-1c1b19" alt="Windows | Linux">
   <img src="https://img.shields.io/badge/python-3.12-2a6f97" alt="Python 3.12">
   <img src="https://img.shields.io/badge/LLM%20calls-none-cf3f22" alt="No LLM calls">
   <img src="https://img.shields.io/badge/runs-on%20127.0.0.1-1c1b19" alt="Local only">
@@ -143,16 +153,25 @@ last one is still unread, that run is skipped, so a closed session doesn't come 
 
 ## Quick start
 
-Windows 10 or 11, Python 3.12.
+**Download** the build for your system from [Releases](https://github.com/AgeOfAlgorithms/ready-room/releases/latest):
+
+- **Windows:** unzip `ReadyRoom-windows.zip` and run `ReadyRoom.exe`.
+- **Linux:** unpack `ReadyRoom-linux.tar.gz` and run `ReadyRoom/ReadyRoom`; the window opens in your browser.
+
+Both folders also hold `readyroom-cli`, the command agents run (`readyroom-cli hub ...`, `readyroom-cli turn ...`); the
+Connect tab writes the right commands for you. No Python needed.
+
+**Or from source** (Python 3.12):
 
 ```powershell
 git clone https://github.com/AgeOfAlgorithms/ready-room
 cd ready-room
 python -m pip install -r requirements.txt
-python hub/hub.py --window
+python readyroom.py
 ```
 
-Or make a Start-menu shortcut (pin it to the taskbar from there): `powershell -File hub/make_shortcut.ps1`.
+On Windows, `powershell -File hub/make_shortcut.ps1` makes a Start-menu shortcut (pin it to the taskbar from there).
+`python build.py` builds the same folder the releases ship.
 
 **Look around first:** `python tools/demo.py` starts a separate hub filled with made-up sessions (it reads nothing
 of yours) and prints its address.
@@ -181,7 +200,7 @@ python tools/hub.py                                         every command
 
 ## How it's built
 
-- **One Python process** (aiohttp) with a WebView2 window: a JSON-lines socket for agents on `127.0.0.1:47811`, the
+- **One Python process** (aiohttp) with a WebView2 window on Windows (the browser on Linux): a JSON-lines socket for agents on `127.0.0.1:47811`, the
   page and its API on `127.0.0.1:47812`. Nothing listens beyond this PC.
 - **One SQLite file** for everything: the queue's history, chat with full-text search, and the connections graph as
   a table of weighted edges.
@@ -191,6 +210,7 @@ python tools/hub.py                                         every command
 
 | path | what |
 |---|---|
+| `readyroom.py` | the one program: the hub, and the agents' commands as subcommands |
 | `hub/hub.py` | the queue, measuring, the sockets, the window |
 | `hub/chat.py` | rooms, messages, pings, names, questions for the user, the orchestrator's seat |
 | `hub/orch.py` | the connections graph from transcripts, change notices, skills, the orchestrator role |
@@ -199,6 +219,7 @@ python tools/hub.py                                         every command
 | `hub/mcp_server.py` | the MCP server, for agents that join through MCP |
 | `hub/ui.html` | the window |
 | `tools/` | the agents' commands, the hooks, the demo, the tests |
+| `build.py`, `readyroom.spec`, `.github/workflows/build.yml` | the Windows and Linux builds (a tag drafts a release) |
 | [`PROJECT.md`](PROJECT.md) | the design notes |
 
 ## License

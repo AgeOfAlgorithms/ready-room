@@ -1,0 +1,78 @@
+# Builds Ready Room on GitHub for Windows (a .zip) and Linux (a .tar.gz), checks that each build starts and answers
+# (build.py --smoke), and keeps them as artifacts for 7 days. A tag v<version> (matching VERSION in readyroom.py)
+# also makes a DRAFT release with both files and SHA256SUMS.txt: nothing is public until the release is published.
+name: build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+# (read only: the build jobs run third-party code - actions and pip packages. Only the release job, which runs none
+#  of that, may write - it drafts the release)
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            file: ReadyRoom-windows.zip
+          - os: ubuntu-22.04
+            file: ReadyRoom-linux.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dependencies
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: The version in readyroom.py matches the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          have=$(python -c "import re; print(re.search(r\"VERSION = '([^']+)'\", open('readyroom.py').read()).group(1))")
+          echo "tag $want, readyroom.py $have"
+          test "$want" = "$have"
+      - name: Build
+        run: python build.py
+      - name: Smoke test (the built program starts, serves the page, and its chat and queue commands answer)
+        run: python build.py --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: |
+            dist/${{ matrix.file }}
+            dist/${{ matrix.file }}.sha256
+          retention-days: 7
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd files
+          cat *.sha256 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Ready Room ${GITHUB_REF_NAME#v}" \
+            --notes "Windows: unzip ReadyRoom-windows.zip and run ReadyRoom.exe. Linux: unpack ReadyRoom-linux.tar.gz and run ReadyRoom/ReadyRoom (the window opens in your browser). Agents use readyroom-cli in the same folder; the Connect tab writes the commands for you." \
+            ReadyRoom-windows.zip ReadyRoom-linux.tar.gz SHA256SUMS.txt

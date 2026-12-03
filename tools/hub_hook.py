@@ -30,7 +30,9 @@ def out(obj):
     # (the texts below say `python tools/hub.py`: right in this repo's root, an absolute path anywhere else)
     text = json.dumps(obj)
     here = os.path.normcase(os.path.abspath(os.getcwd()))
-    if here != os.path.normcase(turn.ROOT):
+    if os.environ.get('READY_ROOM_EXE'):                          # (a build: agents run the program itself)
+        text = text.replace('python tools/hub.py', json.dumps('"%s" hub' % os.environ['READY_ROOM_EXE'].replace(os.sep, '/'))[1:-1])
+    elif here != os.path.normcase(turn.ROOT):
         cmd = os.path.join(turn.ROOT, 'tools', 'hub.py').replace(os.sep, '/')
         cmd = 'python "%s"' % cmd if ' ' in cmd else 'python ' + cmd
         text = text.replace('python tools/hub.py', json.dumps(cmd)[1:-1])

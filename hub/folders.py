@@ -39,6 +39,8 @@ class Folders:
         json.dump(cfg, open(self.cfg_path, 'w', encoding='utf-8'), indent=2)
 
     def hook_cmd(self, arg):
+        if os.environ.get('READY_ROOM_EXE'):                      # (a build: the program itself runs the hooks)
+            return '"%s" hook %s' % (os.environ['READY_ROOM_EXE'].replace(os.sep, '/'), arg)
         return 'python "%s" %s' % (os.path.join(self.root, 'tools', 'hub_hook.py').replace(os.sep, '/'), arg)
 
     @staticmethod
@@ -157,7 +159,7 @@ class Folders:
         for label, last in self.hub.db.execute('SELECT label, last FROM sessions WHERE last > ?', (now - 7 * 86400,)):
             seen.setdefault(label.split('/')[0].lower(), []).append(last)
         cfg, out, done = self.cfg(), [], set()
-        for folder in [self.root] + cfg.get('folders', []):
+        for folder in ([] if os.environ.get('READY_ROOM_EXE') else [self.root]) + cfg.get('folders', []):
             key = os.path.normcase(os.path.abspath(folder))
             if key in done:
                 continue
@@ -177,7 +179,15 @@ class Folders:
                 ('windsurf', 'Windsurf', os.path.join(home, '.codeium', 'windsurf', 'mcp_config.json'), 'json', 'windsurf'),
                 ('claude-desktop', 'Claude Desktop', os.path.join(roam, 'Claude', 'claude_desktop_config.json'), 'json', 'claude-desktop')]
 
+    def cli_cmd(self):
+        """how an agent runs the chat command: the build itself, or python and the script"""
+        if os.environ.get('READY_ROOM_EXE'):
+            return '"%s" hub' % os.environ['READY_ROOM_EXE'].replace(os.sep, '/')
+        return 'python ' + os.path.join(self.root, 'tools', 'hub.py').replace(os.sep, '/')
+
     def mcp_entry(self, name):
+        if os.environ.get('READY_ROOM_EXE'):
+            return {'command': os.environ['READY_ROOM_EXE'].replace(os.sep, '/'), 'args': ['mcp'], 'env': {'HUB_AGENT': name}}
         py = sys.executable.replace('pythonw.exe', 'python.exe').replace(os.sep, '/')
         return {'command': py, 'args': [os.path.join(self.root, 'hub', 'mcp_server.py').replace(os.sep, '/')],
                 'env': {'HUB_AGENT': name}}
@@ -201,7 +211,7 @@ class Folders:
                 name = m.group(1) if m else '?'
             apps.append({'id': aid, 'name': title, 'path': path, 'found': here, 'agent': name, 'usual': usual})
         e = self.mcp_entry('NAME')
-        return {'apps': apps, 'entry': e, 'cli': os.path.join(self.root, 'tools', 'hub.py').replace(os.sep, '/'),
+        return {'apps': apps, 'entry': e, 'cli': os.path.join(self.root, 'tools', 'hub.py').replace(os.sep, '/'), 'cli_cmd': self.cli_cmd(),
                 'python': e['command']}
 
     def connect_install(self, aid, name):

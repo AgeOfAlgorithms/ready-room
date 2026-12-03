@@ -44,7 +44,20 @@ ROOT = os.path.dirname(HERE)
 TEST = os.environ.get('TURN_TEST') == '1'
 PORT = int(os.environ.get('TURN_PORT', '47811'))
 HTTP = PORT + 1
-DATA = os.environ.get('TURN_DIR') or os.path.join(HERE, 'data')
+def _data_dir():
+    """where the hub keeps its database and settings: hub/data from source; the user's data folder in a build"""
+    if os.environ.get('TURN_DIR'):
+        return os.environ['TURN_DIR']
+    if not getattr(sys, 'frozen', False):
+        return os.path.join(HERE, 'data')
+    if os.name == 'nt':
+        return os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'ReadyRoom')
+    return os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share'),
+                        'ready-room')
+
+
+DATA = _data_dir()
+os.makedirs(DATA, exist_ok=True)
 
 
 def _config():
@@ -104,7 +117,15 @@ def read_gpu():
 
 
 def read_gpu_procs():
-    """pid -> dedicated GPU memory in MB (Windows' own counters: nvidia-smi gives no per-process figure here)"""
+    """pid -> dedicated GPU memory in MB (Windows: its own counters, nvidia-smi gives no per-process figure there;
+    Linux: nvidia-smi's compute processes)"""
+    if os.name != 'nt':
+        try:
+            out = subprocess.run(['nvidia-smi', '--query-compute-apps=pid,used_memory', '--format=csv,noheader,nounits'],
+                                 capture_output=True, text=True, timeout=6).stdout
+            return {int(p): float(m) for p, m in (l.split(',') for l in out.strip().splitlines() if ',' in l)}
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
     try:
         out = subprocess.run(['typeperf', r'\GPU Process Memory(*)\Dedicated Usage', '-sc', '1'],
                              capture_output=True, text=True, creationflags=NOWIN, timeout=12).stdout
@@ -518,7 +539,12 @@ class Hub:
             except psutil.Error:
                 pass
         if not TEST and 'game' in t.excl:
-            subprocess.run(['taskkill', '/F', '/IM', 'teardown_modtest.exe'], capture_output=True, creationflags=NOWIN)
+            for p in psutil.process_iter(['name']):                # (a game test's game, if it outlived its tree)
+                try:
+                    if (p.info['name'] or '').lower().startswith('teardown_modtest'):
+                        p.kill()
+                except psutil.Error:
+                    pass
 
     async def cap_watch(self, t):
         await asyncio.sleep(t.cap)
@@ -732,6 +758,11 @@ def window():
         if http_up():
             break
         time.sleep(0.1)
+    if os.name != 'nt':                                          # (Linux: the page in the browser - no GUI toolkit needed)
+        import webbrowser
+        webbrowser.open('http://127.0.0.1:%d/' % HTTP)
+        while True:
+            time.sleep(3600)
     import webview
     class Api:                                                    # (what the page can ask the window for)
         def pick_folder(self):

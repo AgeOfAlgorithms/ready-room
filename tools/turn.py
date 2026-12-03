@@ -41,6 +41,8 @@ CAP_DEFAULT, CAP_MAX = 10 * 60, 20 * 60
 
 
 def hub_python(windowed=False):
+    if os.name != 'nt':
+        return sys.executable
     exe = 'pythonw.exe' if windowed else 'python.exe'
     for base in (os.environ.get('HUB_PYTHON_DIR'), os.path.join(os.path.expanduser('~'), 'miniconda3', 'envs', 'hub')):
         if base and os.path.exists(os.path.join(base, exe)):
@@ -51,9 +53,17 @@ def hub_python(windowed=False):
 
 def start_hub(window=False):
     flags = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0)
-    cmd = [hub_python(True), HUB] + (['--window'] if window else [])
+    exe = os.environ.get('READY_ROOM_EXE')                       # (a build: the program itself is the hub)
+    if exe:
+        cmd = [os.environ.get('READY_ROOM_APP') or exe] if window else [exe, 'serve']
+    else:
+        cmd = [hub_python(True), HUB] + (['--window'] if window else [])
     args = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
                 cwd=ROOT)
+    if os.name != 'nt':
+        args['start_new_session'] = True                          # (it outlives the command that started it)
+        subprocess.Popen(cmd, **args)
+        return
     try:
         subprocess.Popen(cmd, creationflags=flags | getattr(subprocess, 'CREATE_BREAKAWAY_FROM_JOB', 0), **args)
     except OSError:

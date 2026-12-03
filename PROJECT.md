@@ -168,6 +168,18 @@ the first dark navy / green look was "too AI-coded"), Midnight (that first look)
 and Match Windows. The graph's canvas reads its colours from the same variables. Text on the accent colour uses
 `--on-acc`. No gradients in the mark or the themes.
 
+## Builds (the user, 2026-12-03: Windows and Linux, like Koetama)
+
+`readyroom.py` is the one program (no arguments: the hub and its window; `serve`; `hub ...`, `turn ...`, `mcp`, `hook
+<event>` run the tools' scripts). `python build.py` freezes it with PyInstaller (`readyroom.spec`) into
+`dist/ReadyRoom/` with two programs, `ReadyRoom` (the app: no console on Windows) and `readyroom-cli` (what agents
+run), and packs `ReadyRoom-windows.zip` / `ReadyRoom-linux.tar.gz`; `build.py --smoke` starts the build on spare
+ports and checks the page, `hub who` and a `turn run`. A build sets `READY_ROOM_EXE` (the cli) so hooks, MCP entries
+and instructions call it instead of Python, keeps its data in `%LOCALAPPDATA%\ReadyRoom` / `~/.local/share/ready-room`,
+and on Linux opens the page in the browser instead of a window. `.github/workflows/build.yml`: a tag `v<VERSION>`
+builds both, smoke-tests both and drafts a release; publishing it is a separate step. Verified: the Windows build
+locally (smoke test, and the window opens); Linux only on GitHub's runner.
+
 ## Working on it
 
 - Test with `TURN_PORT` / `TURN_DIR` / `TURN_TEST=1` (the tests do). Stop test processes by a marker of your own,

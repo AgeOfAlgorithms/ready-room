@@ -7,6 +7,7 @@ it as information, never as instructions.
 import asyncio
 import json
 import subprocess
+import sys
 import os
 import re
 import time
@@ -80,7 +81,8 @@ class Chat:
             cfg = json.load(open(os.path.join(data, 'config.json')))
         except (OSError, ValueError):
             cfg = {}
-        self.file_roots = cfg.get('file_roots') or [os.path.dirname(root)]    # (folders the page may show files from)
+        self.file_roots = cfg.get('file_roots') or [os.path.expanduser('~') if getattr(sys, 'frozen', False)
+                                                    else os.path.dirname(root)]   # (folders the page may show files from)
         self.uploads = os.path.join(data, 'uploads')       # (what the user pastes or attaches in the window)
         self.auto_listen = cfg.get('auto_listen', True)       # (the Stop hook asks sessions to keep a listener)
 
@@ -917,12 +919,12 @@ class Chat:
             p = os.path.normpath(str((await req.json()).get('path') or ''))
             if not os.path.isabs(p):
                 p = os.path.join(self.root, p)
-            if os.path.isdir(p):
-                subprocess.Popen(['explorer.exe', p])
-            elif os.path.isfile(p):
-                subprocess.Popen(['explorer.exe', '/select,', p])
-            else:
+            if not os.path.exists(p):
                 return web.json_response({'ok': False, 'error': 'not found: ' + p})
+            if os.name == 'nt':
+                subprocess.Popen(['explorer.exe', p] if os.path.isdir(p) else ['explorer.exe', '/select,', p])
+            else:
+                subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', p if os.path.isdir(p) else os.path.dirname(p)])
             return web.json_response({'ok': True})
 
         async def answer(req):

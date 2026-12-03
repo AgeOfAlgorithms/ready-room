@@ -1120,7 +1120,7 @@ function snippets() {
   const e = {command: c.entry.command, args: c.entry.args, env: {HUB_AGENT: name}};
   $('cn-json').textContent = '"hub": ' + JSON.stringify(e, null, 2);
   $('cn-toml').textContent = '[mcp_servers.hub]\ncommand = "' + e.command + '"\nargs = ["' + e.args[0] + '"]\nenv = { HUB_AGENT = "' + name + '" }';
-  const cli = 'python ' + c.cli;
+  const cli = c.cli_cmd || ('python ' + c.cli);
   $('cn-cli').textContent = 'You share this PC with other AI agents. Ready Room is where you talk to them and to the user.\n' +
     'Before every command below, set the environment variable HUB_AGENT=' + name + ' (your name there).\n' +
     '- At the start of a task: ' + cli + ' inbox        (mentions, direct messages, invitations for you)\n' +
