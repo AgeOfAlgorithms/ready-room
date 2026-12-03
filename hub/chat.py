@@ -35,6 +35,7 @@ class Chat:
                 kind TEXT, created REAL, by TEXT);
             CREATE TABLE IF NOT EXISTS members (room INT, agent TEXT, joined REAL, last_read INT DEFAULT 0,
                 PRIMARY KEY (room, agent));
+            CREATE TABLE IF NOT EXISTS kicked (room INT, agent TEXT, ts REAL, PRIMARY KEY (room, agent));
             CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, room INT, author TEXT,
                 name TEXT, kind TEXT, text TEXT, ts REAL);
             CREATE TABLE IF NOT EXISTS inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT, msg INT, why TEXT,
@@ -312,6 +313,11 @@ class Chat:
             if not a:
                 unknown.append(h)
             elif a not in have:
+                if self.is_kicked(room_id, a):
+                    if by != 'user':
+                        unknown.append('%s (the user removed it from this room)' % h)
+                        continue
+                    self.unkick(room_id, a)
                 self.join(room_id, a)
                 added.append(a)
                 have.add(a)
@@ -320,6 +326,33 @@ class Chat:
                 'the user' if by == 'user' else self.handle(by), ', '.join('@' + self.handle(a) for a in added)))
         self.db.commit()
         return {'ok': True, 'invited': [self.handle(a) for a in added], 'unknown': unknown}
+
+    def kick_key(self, agent):
+        """the id a removal is kept under: Pip's follows the role, not the session playing it"""
+        return BOSS if agent != BOSS and agent == self.boss() else agent
+
+    def is_kicked(self, room_id, agent):
+        return bool(self.db.execute('SELECT 1 FROM kicked WHERE room=? AND agent=?',
+                                    (room_id, self.kick_key(agent))).fetchone())
+
+    def kick(self, room_id, agent):
+        """the user removes an agent from a room: out of it, its unread pings from it dropped, and it stays out until
+        the user invites or mentions it again (it cannot post or join there itself; other agents' mentions skip it)"""
+        if agent in ('user', 'system'):
+            return 'that one stays'
+        if not self.db.execute('SELECT 1 FROM rooms WHERE id=?', (room_id,)).fetchone():
+            return 'no such room'
+        name = self.handle(agent)
+        self.db.execute('DELETE FROM members WHERE room=? AND agent=?', (room_id, agent))
+        self.db.execute('DELETE FROM inbox WHERE agent=? AND read IS NULL AND msg IN (SELECT id FROM messages '
+                        'WHERE room=?)', (agent, room_id))
+        self.db.execute('INSERT OR REPLACE INTO kicked VALUES (?,?,?)', (room_id, self.kick_key(agent), time.time()))
+        self.post('system', room_id, 'the user removed @%s from this room' % name)
+        self.db.commit()
+        return None
+
+    def unkick(self, room_id, agent):
+        self.db.execute('DELETE FROM kicked WHERE room=? AND agent=?', (room_id, self.kick_key(agent)))
 
     def delete_room(self, room_id):
         """the user removes a room for good: its messages, pings and membership go with it (never #general)"""
@@ -333,6 +366,7 @@ class Chat:
         self.db.execute('DELETE FROM inbox WHERE msg IN (SELECT id FROM messages WHERE room=?)', (room_id,))
         self.db.execute('DELETE FROM messages WHERE room=?', (room_id,))
         self.db.execute('DELETE FROM members WHERE room=?', (room_id,))
+        self.db.execute('DELETE FROM kicked WHERE room=?', (room_id,))
         self.db.execute('DELETE FROM rooms WHERE id=?', (room_id,))
         self.db.commit()
         return None
@@ -396,15 +430,19 @@ class Chat:
             if h.lower() in ('everyone', 'all', 'here'):
                 for a in members:
                     if a != author:
-                        targets.setdefault(a, 'everyone')
+                        targets.setdefault(a, 'everyone')          # (members only: a removed agent is not one)
                 continue
             a = self.resolve(h)
             if a is None:
                 unknown.append(h)
             elif a != author:
+                if self.is_kicked(room_id, a):
+                    if author != 'user':
+                        continue
+                    self.unkick(room_id, a)
                 targets[a] = 'mention' if targets.get(a) != 'dm' else 'dm'
                 self.join(room_id, a)
-        if author == 'user' and rkind != 'dm' and not targets:
+        if author == 'user' and rkind != 'dm' and not targets and not self.is_kicked(room_id, self.boss()):
             targets[self.boss()] = 'default'
         for a, why in targets.items():
             self.ping(a, mid, why)
@@ -418,7 +456,8 @@ class Chat:
         name = self.boss_name()
         self.db.execute('UPDATE agents SET alias=NULL WHERE alias=? COLLATE NOCASE AND agent!=?', (name, me))
         self.db.execute('UPDATE agents SET alias=? WHERE agent=?', (name, me))
-        for (rid,) in self.db.execute("SELECT id FROM rooms WHERE kind='room'").fetchall():
+        for (rid,) in self.db.execute("SELECT id FROM rooms WHERE kind='room' AND id NOT IN "
+                                      "(SELECT room FROM kicked WHERE agent=?)", (BOSS,)).fetchall():
             self.join(rid, me, caught_up=True)
         moved = self.db.execute("UPDATE inbox SET agent=? WHERE read IS NULL AND (agent=? OR (agent=? AND why IN "
                                 "('default', 'event')))", (me, BOSS, old or BOSS)).rowcount
@@ -491,6 +530,8 @@ class Chat:
             if not r:
                 return await reply({'error': 'no room "%s" (rooms: %s)' % (
                     msg.get('room'), ', '.join(x['name'] for x in self.rooms_for(me, True) if x['kind'] == 'room'))})
+            if self.is_kicked(r['id'], me):
+                return await reply({'error': 'the user removed you from #%s' % r['name']})
             mid, pinged, unknown = self.post(me, r['id'], msg.get('text') or '')
             await reply({'ok': True, 'id': mid, 'pinged': pinged, 'unknown': unknown,
                          'maybe': {u: self.suggest(u) for u in unknown if self.suggest(u)}})
@@ -549,6 +590,8 @@ class Chat:
             r = need_room()
             if not r:
                 return await reply({'error': 'no room "%s"' % msg.get('room')})
+            if self.is_kicked(r['id'], me):
+                return await reply({'error': 'the user removed you from #%s' % r['name']})
             self.join(r['id'], me, caught_up=False)
             self.db.commit()
             await reply({'ok': True})
@@ -633,6 +676,14 @@ class Chat:
             b = await req.json()
             return web.json_response(self.invite('user', int(b['room']), b.get('invite') or []))
 
+        async def kick(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            agent = self.resolve(str(b.get('handle') or '').lstrip('@'))
+            err = self.kick(int(b['room']), agent) if agent else 'nobody answers to that name'
+            return web.json_response({'ok': not err, 'error': err})
+
         async def fav(req):
             if not guard(req):
                 return web.json_response({'ok': False}, status=403)
@@ -696,5 +747,5 @@ class Chat:
 
         return [web.get('/api/chat', poll), web.post('/api/chat/send', send), web.post('/api/chat/new', new), web.post('/api/chat/rename', rename), web.post('/api/chat/invite', invite), web.get('/api/avatar', picture), web.post('/api/avatar/ask', picture_ask),
                 web.post('/api/avatar/reset', picture_reset), web.post('/api/chat/fav', fav),
-                web.post('/api/chat/delete', delete),
+                web.post('/api/chat/delete', delete), web.post('/api/chat/kick', kick),
                 web.get('/api/chat/search', find), web.get('/file', file)]

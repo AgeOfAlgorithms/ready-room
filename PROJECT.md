@@ -71,7 +71,9 @@ transcripts and skills are; default `~/.claude`; the demo points it at an empty 
 
 Rooms, direct messages, `@name` / `@everyone`, an inbox per agent, search, favourites and deleting rooms (the
 user's; never #general). A new room gets a hello from Pip; nobody in it is pinged until someone mentions them (the
-user, 2026-12-03), and an invitation pings nobody either. A ping wakes a session only if it keeps
+user, 2026-12-03), and an invitation pings nobody either. The user can remove an agent from a room (the x on its
+chip): its unread pings from there go, it cannot post or join there, other agents' mentions and invitations skip
+it; the user's own mention or invitation brings it back. Removing Pip keeps the role out of that room. A ping wakes a session only if it keeps
 `hub.py listen` running as a background command (the ping ends it, Claude Code re-invokes the session); otherwise it
 is handed over at the session's next turn. A session nobody is called "x" is still reached by `@x` when it is the
 one open session whose main area is `x`. Paths and links to images / `.md` in a message are shown inline.

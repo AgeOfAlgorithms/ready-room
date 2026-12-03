@@ -242,6 +242,9 @@
   .roomrow.agent.boss { box-shadow: inset 0 0 0 1px var(--pip); background: color-mix(in srgb, var(--pip) 11%, transparent); }
   .roomrow.agent.boss .nm { color: var(--pip); font-weight: 650; }
   .roomrow.agent.boss .nm .ab { font-weight: 400; }
+  .member .kick { display: none; margin-left: 2px; padding: 0 4px; border-radius: 6px; line-height: 1.2; color: var(--dim);
+                  background: none; font-size: calc(12px * var(--fs, 1)); }
+  .member:hover .kick { display: inline-block; } .member .kick:hover { color: var(--bad); background: var(--panel); }
   .member.boss { color: var(--pip); box-shadow: inset 0 0 0 1px var(--pip); font-weight: 600; }
   .pipname { color: var(--pip); font-weight: 650; }
   select { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
@@ -1247,7 +1250,10 @@ function header() {
       ...mem.map(m => { const a = by[m] || {};
         return h('span', {class: 'member who' + (a.boss ? ' boss' : ''), onclick: () => openAgent(m), title: (a.note || 'no description yet') + (a.works && a.works.length ? '\nworks on: ' + a.works.join(', ') : '')},
           h('i', {class: 'st ' + (a.listening ? 'on' : a.open ? 'open' : 'off'),
-                  title: a.listening ? 'listening: a ping wakes it' : a.open ? 'open, not listening: it sees pings at its next turn' : 'closed: pings wait'}), m); }),
+                  title: a.listening ? 'listening: a ping wakes it' : a.open ? 'open, not listening: it sees pings at its next turn' : 'closed: pings wait'}), m,
+          r.kind === 'dm' ? null : h('button', {class: 'kick', title: 'Remove ' + m + ' from this room', onclick: async e => { e.stopPropagation();
+            if (!await ask('Remove @' + m + ' from #' + r.name + '?', 'Its unread pings from this room are dropped, and it cannot post or join here again. You can bring it back by inviting it or @mentioning it.', 'Remove')) return;
+            const res = await post('/api/chat/kick', {room: r.id, handle: m}); if (!res.ok) alert(res.error); pollChat(); }}, '\u00d7')); }),
       r.kind === 'dm' ? null : h('button', {class: 'x', onclick: () => inviteTo(r)}, '+ Invite')]);
 }
 function inviteTo(r) {

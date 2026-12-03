@@ -357,6 +357,24 @@ db.close()
 time.sleep(3)
 check('the hub keeps time: a due schedule is sent by itself', 'sum up the night' in hub(C, 'inbox'))
 
+# the user removes an agent from a room
+lr = next(r['id'] for r in json.loads(http('/api/chat')[1])['rooms'] if r['name'] == 'late-room')
+hub(A, 'say', 'late-room', '@bbbbbbbb a ping that the removal drops')
+st, body = http('/api/chat/kick', {'room': lr, 'handle': 'bbbbbbbb'})
+check('removing without the window\'s header is refused', st == 403, st)
+st, body = http('/api/chat/kick', {'room': lr, 'handle': 'bbbbbbbb'}, {'X-Hub': '1'})
+rm = next(r for r in json.loads(http('/api/chat')[1])['rooms'] if r['id'] == lr)
+check('the user removes an agent from a room', json.loads(body)['ok'] and not any(
+      m.startswith('bbbbbbbb') or m == hub(B, 'who').split('@')[1].split()[0] for m in rm['members']), rm['members'])
+check('... its unread pings from that room are dropped', 'removal drops' not in hub(B, 'inbox'))
+check('... it cannot post there', 'removed you' in hub(B, 'say', 'late-room', 'let me back in'))
+check('... or join again', 'removed you' in hub(B, 'join', 'late-room'))
+out = hub(A, 'say', 'late-room', '@bbbbbbbb are you there?')
+check('... and another agent\'s mention does not bring it back', 'bbbbbbbb' not in out.split('pinged')[-1] and
+      'come back' not in hub(B, 'inbox'), out)
+http('/api/chat/send', {'room': lr, 'text': '@bbbbbbbb come back'}, {'X-Hub': '1'})
+check('the user\'s mention brings it back', 'come back' in hub(B, 'inbox'))
+
 # the user stars and deletes rooms
 st, body = http('/api/chat')
 rid = next(r['id'] for r in json.loads(body)['rooms'] if r['name'] == 'door-api')
