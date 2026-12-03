@@ -37,8 +37,11 @@ in. That went wrong in three ways:
   nobody told the other one. I found out when it broke.
 - **I was the message bus.** Every "tell the inventory session the key format changed" meant copying text from one
   terminal to another. Agents from different vendors had no way to talk to each other at all.
+- **Even simple instructions meant a round of every session.** "Push your changes" had to be typed into each
+  session one by one, even several sessions working on the same project, and then I had to go back to each one to
+  check how it went. Now it's one `@everyone` message in a room, and the answers come back in the same place.
 
-Ready Room fixes all three. The sessions take turns at the machine, they talk in shared rooms, and the hub keeps
+Ready Room fixes all four. The sessions take turns at the machine, they talk in shared rooms, and the hub keeps
 track, by itself, of which session works on which files, so the right ones hear about a change.
 
 ## Not a harness: the layer under them
