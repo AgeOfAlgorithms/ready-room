@@ -28,7 +28,7 @@ It grew out of a test-turn broker in the teardown-mods repo (Nov 2026) and moved
 | `hub/folders.py` | the folders whose sessions join (installs the hooks there); the window's settings |
 | `hub/ui.html` | the window's page: Queue, Chat, Schedules, Overview, Library, Connect, Settings (`#chat/<room>` in the address opens a tab / room) |
 | `hub/schedules.py` | scheduled tasks: the time parser (`every 5m`, `weekdays 18:30`, cron, ...), keeping time, delivery |
-| `hub/ami.svg` | Ami's picture (the orchestrator's; fixed) |
+| `hub/ami.png` | Ami's picture (the orchestrator's; fixed; the user's pick, 2026-12-03) |
 | `hub/mcp_server.py` | the chat as MCP tools, for agents that are not Claude Code (Gemini in Antigravity) |
 | `hub/ORCHESTRATOR.md` | the orchestrator's brief |
 | `hub/vendor/` | force-graph 1.43.5 (MIT), the graph's drawing library; highlight.js 11.9.0 (BSD-3) + 7 extra languages, for code blocks in chat |

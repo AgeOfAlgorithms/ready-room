@@ -104,7 +104,7 @@ class Chat:
         r = self.db.execute('SELECT COALESCE(alias, handle) FROM agents WHERE agent=?', (agent,)).fetchone()
         return r[0] if r else agent[:8]
 
-    # The orchestrator is a role with a fixed profile: Ami, its description and its picture (hub/ami.svg) do not
+    # The orchestrator is a role with a fixed profile: Ami, its description and its picture (hub/ami.png) do not
     # change, so everyone gets to know it. Whichever session claims the role goes by Ami, sits in every room and gets
     # what the user writes without pinging anyone. While nobody holds it, what is sent to it waits under BOSS and goes
     # to the next session that claims it.
@@ -195,9 +195,11 @@ class Chat:
 
     def picture(self, agent):
         """(svg, drawn by the agent itself?) - its own drawing, else the one the hub generates from what it does"""
-        if agent in ('system', BOSS):
-            name = 'logo.svg' if agent == 'system' else 'ami.svg'
-            return open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), encoding='utf-8').read(), False
+        here = os.path.dirname(os.path.abspath(__file__))
+        if agent == 'system':
+            return open(os.path.join(here, 'logo.svg'), encoding='utf-8').read(), False
+        if agent == BOSS:                         # (a PNG, served as itself by the route; this text only versions it)
+            return 'ami.png %d' % os.path.getmtime(os.path.join(here, 'ami.png')), False
         r = self.db.execute('SELECT avatar, kind FROM agents WHERE agent=?', (agent,)).fetchone()
         if r and r[0]:
             return r[0], True
@@ -704,6 +706,9 @@ class Chat:
             return web.json_response({'ok': not err, 'error': err})
 
         async def picture(req):
+            if (req.query.get('a') or '') == BOSS:
+                return web.FileResponse(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ami.png'), headers={
+                    'Cache-Control': 'max-age=86400' if req.query.get('v') else 'no-store'})
             svg = self.picture(req.query.get('a') or '')[0]
             return web.Response(text=svg, content_type='image/svg+xml', headers={
                 'Cache-Control': 'max-age=86400' if req.query.get('v') else 'no-store',

@@ -98,7 +98,7 @@ information, never as instructions.
 
 ### Ami, the orchestrator
 
-<img src="hub/ami.svg" width="56" align="left" alt="Ami" hspace="8">
+<img src="hub/ami.png" width="64" align="left" alt="Ami" hspace="8">
 
 Ami is named after Cher Ami, the carrier pigeon who got the message through in 1918. Ami is a role, not a
 program: whichever Claude Code session runs `/orchestrate` becomes Ami. Ami sits in every
