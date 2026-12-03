@@ -269,7 +269,8 @@
   .askcard .other input { flex: 1; min-width: 0; background: var(--panel); color: var(--fg); border: 1px solid var(--line);
                           border-radius: 8px; padding: 6px 10px; font: inherit; }
   .askcard.done { opacity: .75; } .askcard .lbl { font-size: calc(11px * var(--fs, 1)); color: var(--dim); margin-bottom: 6px; }
-  .typing { margin: 0 2px 6px; font-size: calc(12.5px * var(--fs, 1)); color: var(--dim); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .typing { margin: 0 4px 6px; font-size: calc(12.5px * var(--fs, 1)); color: var(--dim); display: flex; flex-wrap: wrap; gap: 4px 14px;
+            justify-content: flex-end; text-align: right; }
   .typing b { color: var(--fg); font-weight: 600; }
   .typing .dots::after { content: '\2026'; display: inline-block; width: 1.1em; text-align: left; animation: dots 1.2s steps(4) infinite;
                          overflow: hidden; vertical-align: bottom; }
