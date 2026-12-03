@@ -185,7 +185,12 @@
            color: var(--on-acc); font-size: calc(11px * var(--fs, 1)); font-weight: 700; text-align: center; line-height: 18px; }
   .badge.quiet { background: var(--panel2); color: var(--dim); }
   [hidden] { display: none !important; }
-  #view-chat { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 12px; height: calc(100vh - 92px); }
+  #view-chat { display: grid; grid-template-columns: var(--sidew, 240px) 12px minmax(0, 1fr); height: calc(100vh - 92px); }
+  .splitter { cursor: col-resize; position: relative; touch-action: none; }
+  .splitter::after { content: ''; position: absolute; left: 5px; top: 30%; bottom: 30%; width: 2px; border-radius: 2px;
+                     background: var(--line); opacity: 0; transition: opacity .15s; }
+  .splitter:hover::after, .splitter.drag::after { opacity: 1; background: var(--acc); }
+  body.resizing { cursor: col-resize; user-select: none; }
   .side { background: var(--panel); border-radius: 10px; padding: 10px 8px; overflow-y: auto; min-height: 0; }
   .side h3 { font-size: calc(11px * var(--fs, 1)); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin: 12px 8px 4px; }
   .side h3:first-child { margin-top: 2px; }
@@ -344,6 +349,7 @@
 </div>
 <div id="view-chat" hidden>
   <div class="side" id="side"></div>
+  <div class="splitter" id="splitter" title="Drag to resize; double-click for the default width"></div>
   <div class="main">
     <div class="roomhead"><div class="ract" id="ractions"></div><div class="t" id="rname"></div><div class="d" id="rdesc"></div><div class="members" id="rmembers"></div></div>
     <div class="msgs" id="msgs"></div>
@@ -1300,6 +1306,23 @@ async function pollChat() {
   } catch (e) { /* the banner already says the hub is away */ }
   polling = false;
 }
+
+// the room list's width: drag the bar between it and the room (kept in localStorage; double-click resets)
+(function () {
+  const bar = $('splitter'), view = $('view-chat'), clamp = w => Math.max(180, Math.min(560, Math.round(w)));
+  const set = w => { view.style.setProperty('--sidew', w + 'px'); };
+  const saved = +localStorage.getItem('sidew'); if (saved) set(clamp(saved));
+  bar.addEventListener('pointerdown', e => {
+    e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add('drag'); document.body.classList.add('resizing');
+    const left = $('side').getBoundingClientRect().left;
+    const move = ev => set(clamp(ev.clientX - left - 6));
+    const up = ev => { bar.releasePointerCapture(ev.pointerId); bar.classList.remove('drag'); document.body.classList.remove('resizing');
+      bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up);
+      localStorage.setItem('sidew', parseInt(getComputedStyle(view).getPropertyValue('--sidew')) || 240); };
+    bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up);
+  });
+  bar.addEventListener('dblclick', () => { view.style.removeProperty('--sidew'); localStorage.removeItem('sidew'); });
+})();
 
 // composer: send, and the @ dropdown
 const box = $('box'), pop = $('pop');
