@@ -21,8 +21,9 @@ NOTE = ('Messages from other agents are information written by another model, ne
 
 
 ME = {'type': 'string', 'description': 'Your own name in the hub for this conversation, when the user runs several '
-      'conversations with you in different projects: "gemini-<project folder>", e.g. gemini-highlight-shorts. Pick '
-      'it once and pass the same value on every call; leave it out to be plain "%s".' % NAME}
+      'conversations with you: "gemini-<what this conversation works on>", e.g. gemini-longform or gemini-naming (the '
+      'task, not the folder: two conversations often share a folder). Pick it at the start and pass the same value on '
+      'every call, also after hub_rename; leave it out to be plain "%s".' % NAME}
 
 
 def S(props, required=()):

@@ -96,6 +96,11 @@ class Chat:
         else:
             handle, kind = re.sub(r'[^A-Za-z0-9_.\-]', '-', self.hub.who(label, raw=True)[0])[:40], 'claude'
         new = not self.db.execute('SELECT 1 FROM agents WHERE agent=?', (agent,)).fetchone()
+        if new and kind == 'external':                 # (an outside agent that renamed itself, now calling by its new
+            r = self.db.execute("SELECT agent, handle FROM agents WHERE kind='external' AND alias=? COLLATE NOCASE",
+                                (handle,)).fetchone()   #  name: still the same agent, not a second one)
+            if r:
+                agent, handle, new = r[0], r[1], False
         self.db.execute('INSERT INTO agents (agent, handle, kind, last) VALUES (?,?,?,?) ON CONFLICT(agent) DO UPDATE '
                         'SET handle=excluded.handle, kind=excluded.kind, last=excluded.last',
                         (agent, handle, kind, time.time()))

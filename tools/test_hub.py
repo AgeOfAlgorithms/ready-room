@@ -291,6 +291,13 @@ mcp = subprocess.Popen([PY, os.path.join(ROOT, 'hub', 'mcp_server.py')], env=dic
                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 r = rpc(9, 'tools/call', {'name': 'hub_who', 'arguments': {'me': 'gemini-highlight-shorts'}})
 check('MCP: a conversation can be its own agent', 'you are @gemini-highlight-shorts' in r['result']['content'][0]['text'], r)
+rpc(10, 'tools/call', {'name': 'hub_rename', 'arguments': {'me': 'gemini-naming', 'name': 'gemini-names'}})
+r = rpc(11, 'tools/call', {'name': 'hub_who', 'arguments': {'me': 'gemini-naming'}})
+check('MCP: a rename holds when later calls pass the old name', 'you are @gemini-names' in r['result']['content'][0]['text'], r)
+r = rpc(12, 'tools/call', {'name': 'hub_who', 'arguments': {'me': 'gemini-names'}})
+txt = r['result']['content'][0]['text']
+check('MCP: ... and calls by the new name are the same agent, not a second one',
+      'you are @gemini-names' in txt and txt.count('@gemini-names') == 2, txt)
 mcp.stdin.close(); mcp.wait(10)
 
 # the orchestrator: a role with a pet name, in every room, gets what the user writes to nobody
