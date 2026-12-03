@@ -249,6 +249,16 @@
   .sechead.shut .chev { transform: rotate(-90deg); }
   .sechead .badge { margin-left: auto; text-transform: none; letter-spacing: 0; }
   .side .search + .sechead { margin-top: 10px; }
+  .gfilter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 14px 4px;
+             font-size: calc(12.5px * var(--fs, 1)); color: var(--dim); }
+  .gfilter label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--fg); }
+  .gfilter .sep { width: 1px; height: 16px; background: var(--line); }
+  .gfilter input[type=text] { min-width: 210px; background: var(--panel); color: var(--fg); border: 1px solid var(--line);
+                              border-radius: 8px; padding: 4px 9px; font: inherit; }
+  .gfilter .hid { display: inline-flex; align-items: center; gap: 4px; background: var(--panel2); border-radius: 10px;
+                  padding: 1px 4px 1px 9px; color: var(--fg); }
+  .gfilter .hid button { padding: 0 5px; background: none; color: var(--dim); }
+  .gfilter .hid button:hover { color: var(--bad); }
   .askcard { margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: var(--panel2);
              box-shadow: inset 0 0 0 1px var(--line); max-width: 640px; }
   .askcard .opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
@@ -387,13 +397,13 @@
 <div id="view-overview" hidden>
   <div class="empty" id="ov-head"></div>
   <h2>Connections</h2>
-  <div class="graphbox"><div id="ov-graph"></div>
+  <div class="graphbox"><div class="gfilter" id="gfilter"></div><div id="ov-graph"></div>
     <div class="legend"><span><i class="lg s-on"></i>session, listening</span><span><i class="lg s-open"></i>open</span><span><i class="lg s-off"></i>closed</span>
       <span><i class="lg a"></i>area (folder)</span><span><i class="lg k"></i>skill</span>
       <span><i class="ln wrote"></i>writes</span><span><i class="ln read"></i>reads</span><span><i class="ln ping"></i>pings</span>
       <span>numbers: how often (11w 24r = wrote 11 times, read 24)</span>
       <span style="margin-left:auto"><button class="x" id="g-in" title="Zoom in">+</button> <button class="x" id="g-out" title="Zoom out">−</button> <button class="x" id="g-fit">Fit</button> <button class="x" id="g-free" title="Let every node you placed float again">Release pins</button></span></div>
-    <div class="legend dim" style="padding-top:2px">Ctrl + scroll (or + / −) to zoom, drag the background to pan, drag a node to pin it (click it to release). Hover a node or a line to trace it.</div></div>
+    <div class="legend dim" style="padding-top:2px">Ctrl + scroll (or + / −) to zoom, drag the background to pan, drag a node to pin it (click it to release). Hover a node or a line to trace it. Right-click a node to hide it.</div></div>
   <h2>Sessions and what they work on</h2><div class="tablewrap" id="ov-sessions"></div>
   <h2>Shared areas: written by one session, read by another</h2><div class="tablewrap" id="ov-deps"></div>
   <h2>Overlaps</h2><div class="tablewrap" id="ov-overlaps"></div>
@@ -804,6 +814,29 @@ function drawLinkLabel(l, ctx, scale) {                              // the weig
   ctx.fillStyle = hot ? GC.fg : linkColor(l, 1); ctx.fillText(l.label, x, y + fs * 0.05);
 }
 function graphSize() { const box = $('ov-graph'); if (G.fg) G.fg.width(box.clientWidth).height(Math.max(420, Math.min(680, window.innerHeight - 250))); }
+// the graph's filter: kinds of nodes and lines, names to hide, single nodes hidden by right-click (kept in localStorage)
+const GF_NODES = [['session', 'Sessions'], ['area', 'Folders'], ['skill', 'Skills'], ['you', 'You']];
+const GF_LINKS = [['wrote', 'Writes'], ['read', 'Reads'], ['ping', 'Pings'], ['skill', 'Skill use']];
+function gfilter() {
+  let f = {}; try { f = JSON.parse(localStorage.getItem('gfilter') || '{}'); } catch (e) { /* a broken one starts over */ }
+  const on = (list, cur) => Object.fromEntries(list.map(([k]) => [k, !cur || cur[k] !== false]));
+  return {kinds: on(GF_NODES, f.kinds), links: on(GF_LINKS, f.links), hidden: f.hidden || [], names: f.names || {}, text: f.text || ''};
+}
+function gfilterSave(f) { localStorage.setItem('gfilter', JSON.stringify(f)); G.key = ''; if (G.lastO) drawGraph(G.lastO); }
+function gfilterBar() {
+  const F = gfilter();
+  put('gfilter', [F.kinds, F.links, F.hidden], () => {              // (not the text: typing must keep its cursor)
+    const box = (group, [k, label]) => { const c = h('input', {type: 'checkbox'}); c.checked = F[group][k];
+      c.onchange = () => { const f = gfilter(); f[group][k] = c.checked; gfilterSave(f); }; return h('label', {}, c, label); };
+    const text = h('input', {type: 'text', placeholder: 'Hide names containing\u2026 (a, b)', value: F.text, 'aria-label': 'Hide names containing'});
+    let t = 0; text.oninput = () => { clearTimeout(t); t = setTimeout(() => { const f = gfilter(); f.text = text.value; gfilterSave(f); }, 300); };
+    return [h('span', {}, 'Show'), ...GF_NODES.map(x => box('kinds', x)), h('span', {class: 'sep'}), ...GF_LINKS.map(x => box('links', x)),
+      h('span', {class: 'sep'}), text,
+      ...F.hidden.map(id => h('span', {class: 'hid', title: 'Hidden by right-click'}, F.names[id] || id,
+        h('button', {title: 'Show it again', onclick: () => { const f = gfilter(); f.hidden = f.hidden.filter(x => x !== id); gfilterSave(f); }}, '\u00d7'))),
+      h('button', {class: 'x', onclick: () => { localStorage.removeItem('gfilter'); G.key = ''; last.gfilter = null; if (G.lastO) drawGraph(G.lastO); }}, 'Show everything')];
+  });
+}
 function drawGraph(o) {
   const box = $('ov-graph');
   if (typeof ForceGraph === 'undefined') {                           // (the page was opened before the library could be served)
@@ -841,6 +874,16 @@ function drawGraph(o) {
   Object.values(pings).forEach(p => links.push({source: p.a, target: p.b, kind: 'ping', n: p.ab + p.ba,
     label: p.ab && p.ba ? '×' + p.ab + ' ⇄ ×' + p.ba : '×' + (p.ab + p.ba),
     tip: esc(nodes[p.a].label + ' pinged ' + nodes[p.b].label + ' ×' + p.ab + (p.ba ? '; ' + nodes[p.b].label + ' pinged back ×' + p.ba : ''))}));
+  G.lastO = o;
+  const F = gfilter(), words = F.text.toLowerCase().split(',').map(w => w.trim()).filter(Boolean);
+  const kindOf = n => n.id === 's:user' ? 'you' : n.kind;
+  for (const id of Object.keys(nodes)) { const n = nodes[id];                      // (what the user filtered out)
+    if (!F.kinds[kindOf(n)] || F.hidden.includes(id) || words.some(w => n.label.toLowerCase().includes(w))) delete nodes[id]; }
+  for (let i = links.length - 1; i >= 0; i--) { const l = links[i];
+    if (!F.links[l.kind] || !nodes[l.source] || !nodes[l.target]) links.splice(i, 1); }
+  const linked = new Set(); links.forEach(l => { linked.add(l.source); linked.add(l.target); });
+  for (const id of Object.keys(nodes)) if (nodes[id].kind !== 'session' && !linked.has(id)) delete nodes[id];   // (a folder or skill left alone)
+  gfilterBar();
   const key = JSON.stringify([Object.values(nodes).map(n => [n.id, n.label, n.state, n.role]), links.map(l => [l.source, l.target, l.kind, l.label])]);
   if (key === G.key) return;
   const structure = JSON.stringify([Object.keys(nodes), links.map(l => [l.source, l.target, l.kind])]), same = structure === G.structure;
@@ -866,6 +909,7 @@ function drawGraph(o) {
       .onLinkHover(l => { G.hl = l || null; if (l) G.hn = null; box.style.cursor = l ? 'pointer' : ''; })
       .onNodeDragEnd(n => { n.fx = n.x; n.fy = n.y; })
       .onNodeClick(n => { if (n.fx != null) { n.fx = n.fy = undefined; G.fg.d3ReheatSimulation(); } })
+      .onNodeRightClick(n => { const F = gfilter(); if (!F.hidden.includes(n.id)) { F.hidden.push(n.id); F.names[n.id] = n.label; gfilterSave(F); } })
       .onEngineStop(() => { if (!G.fitted) { G.fitted = true; G.fg.zoomToFit(700, 60); } })
       .linkHoverPrecision(8).d3VelocityDecay(0.3).warmupTicks(120).cooldownTime(3500).minZoom(0.3).maxZoom(6).enableZoomInteraction(false);
     G.fg.d3Force('charge').strength(n => n.kind === 'session' ? -420 : -300).distanceMax(520);
