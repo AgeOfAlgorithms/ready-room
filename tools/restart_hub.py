@@ -40,9 +40,9 @@ def main():
     if why and '--force' not in sys.argv:
         print('restart_hub: not now - %s. Try again when the queue is idle (or --force).' % why)
         return 2
-    ps = ("Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe' OR Name='python.exe'\" | Where-Object { $_.CommandLine "
-          "-match 'hub[\\\\/]hub\\.py' -and $_.CommandLine -notmatch 'TURN_TEST' } | ForEach-Object { Stop-Process -Id "
-          "$_.ProcessId -Force }")
+    port = int(os.environ.get('TURN_PORT', 47811))       # (only the hub that owns these ports: never a test hub on others)
+    ps = ("Get-NetTCPConnection -LocalPort %d,%d -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty "
+          "OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force }" % (port, port + 1))
     subprocess.run(['powershell', '-NoProfile', '-Command', ps], capture_output=True)
     time.sleep(1.5)
     lnk = os.path.join(os.environ.get('APPDATA', ''), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Ready Room.lnk')

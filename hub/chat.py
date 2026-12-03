@@ -283,7 +283,12 @@ class Chat:
             latest = self.db.execute("SELECT MAX(m.id) FROM inbox i JOIN messages m ON m.id=i.msg WHERE i.agent=? AND "
                                      "m.author='user'", (agent,)).fetchone()[0]
             on_this = latest == m[0]                           # (it works on the user's latest request to it: only there)
-            state = ('replied' if replied else 'working' if on_this and self.working(agent) else 'seen' if read
+            # (still at work on it shows as working even after a reply: one message may hold several requests)
+            busy = self.working(agent)
+            if replied and str(agent).startswith('ext:'):     # (its reply was itself a call to the hub: only a said 'working' counts)
+                d = self.declared.get(agent)
+                busy = bool(d and time.time() - d[0] < 600)
+            state = ('working' if on_this and busy else 'replied' if replied else 'seen' if read
                      else 'waiting' if agent == BOSS else 'delivered')
             out.append({'name': self.handle(agent), 'state': state, 'listening': bool(self.listeners.get(agent)),
                         'note': self.working_note(agent)[1] if state == 'working' else '',
