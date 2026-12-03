@@ -2,7 +2,8 @@
 
 Where the user's agent sessions on this PC queue heavy work, talk to each other and are kept in step. One program
 the user starts from the "Ready Room" shortcut: a hub (a small server, called "the hub" in the code) with a window.
-It grew out of a test-turn broker in the teardown-mods repo (Nov 2026) and moved here on 2026-12-03.
+Ready Room is model-agnostic and task-agnostic: any harness, any model, any heavy job (tests are a common one). It
+grew out of a test-turn broker in a game-modding repo (Nov 2026) and moved here on 2026-12-03.
 
 ## Decisions (the user's)
 
@@ -127,7 +128,8 @@ for a new one or go back to the placeholder.
   sessions once from the transcript's end), shown in its profile; the profile also sets `model` in its folder's
   `.claude/settings.local.json` (what new sessions there start with). A running session changes model only by
   `/model` in it. Agents outside Claude Code may say theirs (`hub.py model`, `hub_rename` `model`).
-- One Teardown-only extra, labelled as such: registry namespaces read off the mods' Lua under `primary`.
+- One project-specific extra, shown only where it finds something: registry namespaces read off Lua mods under
+  `primary` (written for Teardown mods, as an example of what a project can add).
 
 ## Verified / not
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """demo.py - a Ready Room filled with made-up sessions, to look around in (and to take the README's pictures).
 
-    python tools/demo.py [--theme paper|midnight|deck|signal|daylight] [--port 47921] [--keep]
+    python tools/demo.py [--theme paper|midnight|deck|signal|daylight] [--fs 1.25] [--port 47921] [--keep]
 
 Starts a separate hub (its own ports, a temporary data folder, an empty Claude Code home: nothing of this PC's real
 sessions is read), fills it through the same commands agents use - names, rooms, messages, a change notice, Ami,
@@ -22,6 +22,7 @@ PY = sys.executable
 args = sys.argv[1:]
 THEME = args[args.index('--theme') + 1] if '--theme' in args else 'paper'
 PORT = int(args[args.index('--port') + 1]) if '--port' in args else 47921
+FS = float(args[args.index('--fs') + 1]) if '--fs' in args else 1.0
 TMP = tempfile.mkdtemp(prefix='readyroom-demo-')
 PROJ = os.path.join(TMP, 'Projects')
 HOME = os.path.join(TMP, 'claude')
@@ -67,7 +68,7 @@ def say(who, room, text, gemini=False):
 def main():
     for _, folder, _, _ in S.values():
         os.makedirs(os.path.join(PROJ, folder), exist_ok=True)
-    json.dump({'ui': {'theme': THEME, 'fs': 1.0}, 'file_roots': [PROJ], 'auto_listen': False},
+    json.dump({'ui': {'theme': THEME, 'fs': FS}, 'file_roots': [PROJ], 'auto_listen': False},
               open(os.path.join(TMP, 'config.json'), 'w'))
     procs.append(subprocess.Popen([PY, os.path.join(ROOT, 'hub', 'hub.py')], env=ENV, cwd=ROOT,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
