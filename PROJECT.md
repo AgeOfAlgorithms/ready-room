@@ -75,6 +75,13 @@ user's; never #general). A new room gets a hello from Ami; nobody in it is pinge
 user, 2026-12-03), and an invitation pings nobody either. The user can remove an agent from a room (the x on its
 chip): its unread pings from there go, it cannot post or join there, other agents' mentions and invitations skip
 it; the user's own mention or invitation brings it back. Removing Ami keeps the role out of that room.
+**Rooms and files** (the user, 2026-12-03): the room's Edit button renames it or changes its description (the hub's
+own rooms - general, asks, schedules, orchestrator, overlaps, area-* - keep their names; it finds them by name).
+Pasting an image, dropping files or the paperclip copies them to `hub/data/uploads/<day>/` (POST /api/upload, at most
+100 MB) and puts a link `[name](path)` in the message: agents get the path; images show inline, other files and
+folders as a chip (size, Show in folder, Copy path). A bare path in a message opens in Explorer on click (`file.py:12`
+too); only images and documents among bare paths show below the message.
+
 **What became of a message**: above the message box, per agent the user's last message in the room pinged: got it
 (listening / at its next turn / closed), has seen it (its inbox handed it over), is working on it (a Claude Code
 session's transcript grew in the last 12 s and its turn has not ended - the Stop hook says when it ends; other

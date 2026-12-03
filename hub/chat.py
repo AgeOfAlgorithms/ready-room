@@ -6,6 +6,7 @@ it as information, never as instructions.
 """
 import asyncio
 import json
+import subprocess
 import os
 import re
 import time
@@ -80,6 +81,7 @@ class Chat:
         except (OSError, ValueError):
             cfg = {}
         self.file_roots = cfg.get('file_roots') or [os.path.dirname(root)]    # (folders the page may show files from)
+        self.uploads = os.path.join(data, 'uploads')       # (what the user pastes or attaches in the window)
         self.auto_listen = cfg.get('auto_listen', True)       # (the Stop hook asks sessions to keep a listener)
 
     # -- who ---------------------------------------------------------------------------------------------------
@@ -452,6 +454,46 @@ class Chat:
                         'options': json.loads(opts or '[]'), 'multi': bool(multi), 'answered': bool(answered),
                         'answer': ans})
         return out
+
+    PROTECTED = ('general', 'asks', 'schedules', 'orchestrator', 'overlaps')    # (the hub finds these by name)
+
+    def edit_room(self, room_id, name=None, topic=None):
+        """the user renames a room or changes its description. -> error text or None"""
+        r = self.db.execute('SELECT name, topic, kind FROM rooms WHERE id=?', (room_id,)).fetchone()
+        if not r:
+            return 'no such room'
+        old, kind = r[0], r[2]
+        if name is not None:
+            name = re.sub(r'[^a-z0-9_.+:\-]', '-', str(name).strip().lower().lstrip('#'))[:48]
+            if name and name != old:
+                if kind == 'dm' or old in self.PROTECTED or old.startswith('area-'):
+                    return '#%s keeps its name (the hub finds it by name); its description can change' % old
+                if self.room(name):
+                    return 'a room "%s" exists already' % name
+                self.db.execute('UPDATE rooms SET name=? WHERE id=?', (name, room_id))
+                self.post('system', room_id, 'the user renamed #%s to #%s' % (old, name))
+        if topic is not None and str(topic).strip() != (r[1] or ''):
+            self.db.execute('UPDATE rooms SET topic=? WHERE id=?', (str(topic).strip()[:300], room_id))
+            self.post('system', room_id, 'the user changed the description: %s' % (str(topic).strip()[:300] or '(none)'))
+        self.db.commit()
+        return None
+
+    def save_upload(self, name, data):
+        """a file the user pasted or attached -> its path under data/uploads/<day>/"""
+        base, ext = os.path.splitext(os.path.basename(str(name or 'file')))
+        base = re.sub(r'[^A-Za-z0-9_.\-]+', '-', base).strip('-.')[:60] or 'file'
+        ext = re.sub(r'[^A-Za-z0-9.]', '', ext)[:10].lower()
+        day = time.strftime('%Y-%m-%d')
+        folder = os.path.join(self.uploads, day)
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, '%s-%s%s' % (time.strftime('%H%M%S'), base, ext))
+        n = 1
+        while os.path.exists(path):
+            n += 1
+            path = os.path.join(folder, '%s-%s-%d%s' % (time.strftime('%H%M%S'), base, n, ext))
+        with open(path, 'wb') as f:
+            f.write(data)
+        return path
 
     def kick_key(self, agent):
         """the id a removal is kept under: Ami's follows the role, not the session playing it"""
@@ -836,6 +878,48 @@ class Chat:
             b = await req.json()
             return web.json_response(self.invite('user', int(b['room']), b.get('invite') or []))
 
+        async def room_edit(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            err = self.edit_room(int(b.get('room') or 0), b.get('name'), b.get('topic'))
+            return web.json_response({'ok': not err, 'error': err})
+
+        async def upload(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            data = await req.read()
+            if len(data) > 100 * 1024 * 1024:
+                return web.json_response({'ok': False, 'error': 'larger than 100 MB: give its path instead'})
+            path = self.save_upload(req.query.get('name') or 'file', data)
+            return web.json_response({'ok': True, 'path': path.replace(os.sep, '/')})
+
+        async def stat(req):                               # (a path written in a message: is it a file, a folder, how big)
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            p = req.query.get('path') or ''
+            if not os.path.isabs(p):
+                p = os.path.join(self.root, p)
+            if os.path.isdir(p):
+                return web.json_response({'ok': True, 'dir': True})
+            if os.path.isfile(p):
+                return web.json_response({'ok': True, 'dir': False, 'size': os.path.getsize(p)})
+            return web.json_response({'ok': False})
+
+        async def reveal(req):                             # (show a file or folder in Explorer: the user's own click)
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            p = os.path.normpath(str((await req.json()).get('path') or ''))
+            if not os.path.isabs(p):
+                p = os.path.join(self.root, p)
+            if os.path.isdir(p):
+                subprocess.Popen(['explorer.exe', p])
+            elif os.path.isfile(p):
+                subprocess.Popen(['explorer.exe', '/select,', p])
+            else:
+                return web.json_response({'ok': False, 'error': 'not found: ' + p})
+            return web.json_response({'ok': True})
+
         async def answer(req):
             if not guard(req):
                 return web.json_response({'ok': False}, status=403)
@@ -907,7 +991,8 @@ class Chat:
             p = os.path.realpath(p)
             ext = os.path.splitext(p)[1].lower()
             ok = any(os.path.commonpath([p, os.path.realpath(r)]) == os.path.realpath(r)
-                     for r in self.file_roots if os.path.splitdrive(p)[0].lower() == os.path.splitdrive(r)[0].lower())
+                     for r in self.file_roots + [self.uploads]
+                     if os.path.splitdrive(p)[0].lower() == os.path.splitdrive(r)[0].lower())
             if ext not in FILE_EXT or not ok or not os.path.isfile(p):
                 return web.Response(status=404, text='not shown: outside the allowed folders, or not an image / .md')
             if os.path.getsize(p) > 30 * 1024 * 1024:
@@ -918,5 +1003,6 @@ class Chat:
         return [web.get('/api/chat', poll), web.post('/api/chat/send', send), web.post('/api/chat/new', new), web.post('/api/chat/rename', rename), web.post('/api/chat/invite', invite), web.get('/api/avatar', picture), web.post('/api/avatar/ask', picture_ask),
                 web.post('/api/avatar/reset', picture_reset), web.post('/api/chat/fav', fav),
                 web.post('/api/chat/delete', delete), web.post('/api/chat/kick', kick),
-                web.post('/api/chat/answer', answer),
+                web.post('/api/chat/answer', answer), web.post('/api/chat/room', room_edit),
+                web.post('/api/upload', upload), web.get('/api/stat', stat), web.post('/api/reveal', reveal),
                 web.get('/api/chat/search', find), web.get('/file', file)]

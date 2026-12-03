@@ -442,6 +442,24 @@ rs = json.loads(http('/api/chat')[1])['rooms']
 check('... but no other room it is in', [r['name'] for r in rs if r.get('working')] == ['late-room'], [r['name'] for r in rs if r.get('working')])
 th2.join(60)
 
+# the user edits rooms, and attaches files
+st, body = http('/api/chat/room', {'room': lr2, 'name': 'late room 2', 'topic': 'a new description'}, {'X-Hub': '1'})
+rm = next(r for r in json.loads(http('/api/chat')[1])['rooms'] if r['id'] == lr2)
+check('the user renames a room and changes its description', json.loads(body)['ok'] and rm['name'] == 'late-room-2'
+      and rm['topic'] == 'a new description', rm)
+http('/api/chat/room', {'room': lr2, 'name': 'late-room'}, {'X-Hub': '1'})
+gid2 = next(r['id'] for r in json.loads(http('/api/chat')[1])['rooms'] if r['name'] == 'general')
+st, body = http('/api/chat/room', {'room': gid2, 'name': 'lobby'}, {'X-Hub': '1'})
+check('#general keeps its name', not json.loads(body)['ok'], body)
+req = urllib.request.Request('http://127.0.0.1:%d/api/upload?name=%s' % (PORT + 1, urllib.request.quote('shot one.png')),
+                             data=b'\x89PNG\r\n\x1a\nfake', headers={'X-Hub': '1'})
+up = json.loads(urllib.request.urlopen(req, timeout=10).read())
+check('a pasted image is saved in the hub\'s data folder', up['ok'] and os.path.isfile(up['path']) and 'uploads' in up['path'], up)
+st, body = http('/file?path=' + urllib.request.quote(up['path']))
+check('... and the window can show it', st == 200, st)
+st, body = http('/api/stat?path=' + urllib.request.quote(TMP), None, {'X-Hub': '1'})
+check('a folder path is known as a folder', json.loads(body).get('dir') is True, body)
+
 # the user stars and deletes rooms
 st, body = http('/api/chat')
 rid = next(r['id'] for r in json.loads(body)['rooms'] if r['name'] == 'door-api')

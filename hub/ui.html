@@ -333,6 +333,15 @@
   .at.me { color: #15171c; background: var(--warn); }
   .path { font: calc(12px * var(--fs, 1)) Consolas, monospace; color: var(--dim); }
   .att { margin-top: 8px; }
+  .fchip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: var(--panel2);
+           box-shadow: inset 0 0 0 1px var(--line); max-width: 100%; }
+  .fchip .fn { font: calc(12.5px * var(--fs, 1)) Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fchip .fs { color: var(--dim); font-size: calc(11.5px * var(--fs, 1)); white-space: nowrap; }
+  .fchip button { padding: 2px 8px; font-size: calc(11.5px * var(--fs, 1)); }
+  .fchip.gone { opacity: .6; }
+  .composer .clip { background: none; color: var(--dim); padding: 6px 8px; font-weight: 400; font-size: calc(16px * var(--fs, 1)); }
+  .composer .clip:hover { background: var(--panel2); color: var(--fg); }
+  .composer.drop { box-shadow: inset 0 0 0 2px var(--acc); }
   .att img { max-width: min(100%, 560px); max-height: 320px; border-radius: 8px; display: block; cursor: zoom-in;
              background: var(--bg); }
   .att img.big { max-width: 100%; max-height: none; cursor: zoom-out; }
@@ -402,10 +411,11 @@
     <div class="typing" id="typing" hidden></div>
     <div class="composer">
       <div class="pop" id="pop" hidden></div>
+      <button class="clip" id="clipbtn" title="Attach files (or paste an image, or drop files here)">&#x1F4CE;</button><input type="file" id="filein" multiple hidden>
       <textarea id="box" rows="1" placeholder="Message the room   (@ to ping an agent, @everyone for the whole room)"></textarea>
       <button id="sendbtn">Send</button>
     </div>
-    <div class="hint" id="hint">Enter sends, Shift+Enter makes a new line. A file path or link to an image or .md file is shown inline.</div>
+    <div class="hint" id="hint">Enter sends, Shift+Enter makes a new line. Paste an image or drop files to attach them; a file or folder path is shown as a link.</div>
   </div>
 </div>
 <div id="view-overview" hidden>
@@ -492,6 +502,14 @@
   <div class="row"><button id="nr-cancel">Cancel</button><button class="go" id="nr-go">Open room</button></div>
 </dialog>
 
+<dialog id="roomdlg" style="width:min(460px,92vw)">
+  <div style="font-weight:650;font-size:calc(15px * var(--fs, 1))" id="rd-title">Edit the room</div>
+  <label for="rd-name">Name</label><input type="text" id="rd-name" maxlength="48">
+  <div class="dim" style="font-size:calc(11px * var(--fs, 1));margin-top:4px" id="rd-hint"></div>
+  <label for="rd-topic">Description</label><input type="text" id="rd-topic" maxlength="300">
+  <div style="color:var(--bad);font-size:calc(12px * var(--fs, 1));min-height:16px;margin-top:6px" id="rd-err"></div>
+  <div class="row"><button onclick="document.getElementById('roomdlg').close()">Cancel</button><button class="go" id="rd-go">Save</button></div>
+</dialog>
 <dialog id="askdlg" style="width:min(420px,92vw)">
   <div style="font-weight:650;font-size:calc(15px * var(--fs, 1))" id="ask-title"></div>
   <div class="dim" style="margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere" id="ask-text"></div>
@@ -1131,7 +1149,7 @@ const TOKEN = new RegExp([
   '(\\*\\*[^*\\n]+\\*\\*)',                                             // 2 bold
   '(\\[[^\\]\\n]+\\]\\([^)\\n]+\\))',                                   // 3 [text](target)
   '(https?:\\/\\/[^\\s<>)]+)',                                          // 4 url
-  '((?:[A-Za-z]:[\\\\/])[^\\s"\'<>|*?`]+\\.(?:png|jpe?g|gif|webp|md|txt|log))',   // 5 a local path
+  '((?:[A-Za-z]:[\\\\/])[^\\s"\'<>|*?`]*[^\\s"\'<>|*?`.,;:!)])',              // 5 a local path (a file or a folder)
   '((?<![\\w/\\\\.])@[A-Za-z0-9][\\w.\\-]*)'                            // 6 mention
 ].join('|'), 'gi');
 function inline(text, files) {
@@ -1148,7 +1166,11 @@ function inline(text, files) {
       else { files.push(target); out.push(h('span', {class: 'path', title: target}, label)); }
     }
     else if (m[4]) out.push(h('a', {href: t, target: '_blank', rel: 'noopener'}, t));
-    else if (m[5]) { files.push(t); out.push(h('span', {class: 'path'}, t)); }
+    else if (m[5]) {                                  // (a bare path: images and documents show below; any path opens in Explorer)
+      if (IMG.test(t) || DOC.test(t)) files.push(t);
+      const sp = h('span', {class: 'path who', title: 'Show in Explorer'}, t);
+      sp.onclick = async () => { const r = await post('/api/reveal', {path: t.replace(/:\d+(?::\d+)?$/, '')}); if (!r.ok) alert(r.error); };   // (file.py:12 -> file.py)
+      out.push(sp); }
     else if (m[6]) { const me = /^@(user|everyone|all|here)$/i.test(t), at = h('span', {class: 'at' + (me ? ' me' : '')}, t);
       if (!me) { at.classList.add('who'); at.onclick = () => openAgent(t); }
       out.push(at); }
@@ -1220,7 +1242,17 @@ function attachment(path) {
     });
     return h('div', {class: 'att'}, det);
   }
-  return null;
+  const chip = h('div', {class: 'fchip'}, h('span', {class: 'ic'}, '\u{1F4C4}'), h('span', {class: 'fn', title: path}, name || path),
+    h('span', {class: 'fs'}, ''));
+  const show = h('button', {title: 'Show it in Explorer', onclick: async () => { const r = await post('/api/reveal', {path}); if (!r.ok) alert(r.error); }}, 'Show in folder');
+  const cp = h('button', {title: 'Copy the path'}, 'Copy path'); cp.onclick = () => copyText(path, cp);
+  chip.append(show, cp);
+  fetch('/api/stat?path=' + encodeURIComponent(path), {headers: {'X-Hub': '1'}}).then(r => r.json()).then(st => {
+    if (!st.ok) { chip.classList.add('gone'); chip.querySelector('.fs').textContent = 'not found'; show.disabled = true; return; }
+    chip.querySelector('.ic').textContent = st.dir ? '\u{1F4C1}' : '\u{1F4C4}';
+    chip.querySelector('.fs').textContent = st.dir ? 'folder' : st.size < 1024 ? st.size + ' B' : st.size < 1048576 ? (st.size / 1024).toFixed(0) + ' KB' : (st.size / 1048576).toFixed(1) + ' MB';
+  }).catch(() => {});
+  return h('div', {class: 'att'}, chip);
 }
 function hue(name) { let x = 0; for (const c of name) x = (x * 31 + c.charCodeAt(0)) % 360; return x; }
 function stamp(ts) {
@@ -1344,6 +1376,7 @@ function header() {
   put('ractions', [chat.searching, r.id, r.fav, r.name], () => chat.searching ? [] : [
     h('button', {class: 'star' + (r.fav ? ' on' : ''), title: r.fav ? 'Remove from favourites' : 'Keep this room at the top of the list',
       onclick: async () => { await post('/api/chat/fav', {room: r.id, fav: !r.fav}); pollChat(); }}, r.fav ? '★ Favourite' : '☆ Favourite'),
+    h('button', {title: 'Rename the room or change its description', onclick: () => editRoom(r)}, 'Edit'),
     r.name === 'general' ? null : h('button', {class: 'del', title: 'Delete this room and everything in it', onclick: async () => {
       if (!await ask('Delete ' + (r.kind === 'dm' ? 'this conversation' : '#' + r.name) + '?',
                      'Its messages are removed for everyone, agents included, and pings from it are dropped. This cannot be undone.', 'Delete')) return;
@@ -1563,6 +1596,44 @@ $('sc-add').onclick = async () => {
 };
 $('sc-what').onkeydown = $('sc-when').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('sc-add').click(); } };
 setInterval(() => { if (view === 'schedules' && !document.hidden) loadSchedules(); }, 3000);
+
+// editing a room
+function editRoom(r) {
+  const fixed = r.kind === 'dm' || ['general', 'asks', 'schedules', 'orchestrator', 'overlaps'].includes(r.name) || r.name.startsWith('area-');
+  $('rd-name').value = r.name; $('rd-name').disabled = fixed; $('rd-topic').value = r.topic || ''; $('rd-err').textContent = '';
+  $('rd-hint').textContent = fixed ? 'This room keeps its name: the hub finds it by name. Its description can change.' : 'Letters, digits and - (spaces become -).';
+  $('rd-go').onclick = async () => {
+    const res = await post('/api/chat/room', {room: r.id, name: fixed ? null : $('rd-name').value, topic: $('rd-topic').value});
+    if (!res.ok) { $('rd-err').textContent = res.error; return; }
+    $('roomdlg').close(); last.side = null; last.ractions = null; pollChat(); };
+  $('roomdlg').showModal(); (fixed ? $('rd-topic') : $('rd-name')).focus();
+}
+$('rd-name').onkeydown = $('rd-topic').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('rd-go').click(); } };
+
+// attaching: the 📎 button, pasting an image, dropping files - each is copied into the hub's data folder and linked
+async function attachFiles(files) {
+  const list = [...files]; if (!list.length) return;
+  $('hint').textContent = 'Attaching ' + list.length + ' file' + (list.length > 1 ? 's' : '') + '\u2026';
+  for (const f of list) {
+    const name = f.name && f.name !== 'image.png' ? f.name : 'pasted-' + new Date().toISOString().slice(11, 19).replace(/:/g, '') + '.' + ((f.type || '').split('/')[1] || 'png');
+    try {
+      const r = await (await fetch('/api/upload?name=' + encodeURIComponent(name), {method: 'POST', headers: {'X-Hub': '1'}, body: f})).json();
+      if (!r.ok) { $('hint').textContent = r.error; continue; }
+      const link = '[' + name + '](' + r.path + ')';
+      const pos = box.selectionStart, before = box.value.slice(0, pos), after = box.value.slice(pos);
+      box.value = before + (before && !/\s$/.test(before) ? '\n' : '') + link + (after ? '' : '\n') + after;
+      box.selectionStart = box.selectionEnd = (before + link).length + 1; grow();
+    } catch (e) { $('hint').textContent = 'Not attached: the hub does not answer.'; return; }
+  }
+  $('hint').textContent = 'Attached. Agents get the file\u2019s path; send when ready.'; box.focus();
+}
+$('clipbtn').onclick = () => $('filein').click();
+$('filein').onchange = () => { attachFiles($('filein').files); $('filein').value = ''; };
+box.addEventListener('paste', e => { const fs = [...(e.clipboardData || {}).files || []]; if (fs.length) { e.preventDefault(); attachFiles(fs); } });
+const comp = document.querySelector('.composer');
+['dragenter', 'dragover'].forEach(ev => $('view-chat').addEventListener(ev, e => { if ([...(e.dataTransfer || {}).types || []].includes('Files')) { e.preventDefault(); comp.classList.add('drop'); } }));
+['dragleave', 'drop'].forEach(ev => $('view-chat').addEventListener(ev, e => { comp.classList.remove('drop'); }));
+$('view-chat').addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); attachFiles(e.dataTransfer.files); } });
 
 // a new room
 function newRoom() {

@@ -674,7 +674,7 @@ def make_app(hub):
         body = await req.json()
         return web.json_response({'ok': await hub.cancel(int(body.get('id') or 0))})
 
-    app = web.Application()
+    app = web.Application(client_max_size=110 * 1024 * 1024)
     app.router.add_static('/vendor', os.path.join(HERE, 'vendor'))
     app.add_routes([web.get('/', page), web.get('/favicon.ico', icon), web.get('/api/state', state),
                     web.post('/api/cancel', cancel)] + hub.chat.routes() + hub.folders.routes() + hub.orch.routes() + hub.sched.routes())
