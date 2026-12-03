@@ -1,0 +1,284 @@
+"""folders.py - the folders whose Claude Code sessions join the hub: installs / removes the hooks there.
+
+A folder joins by getting the three hub hooks (tools/hub_hook.py) in its `.claude/settings.local.json` - the
+personal, uncommitted settings file - and that file in `.git/info/exclude` when the folder is a git repository, so
+nothing is added to the repository. This repo itself has them in its committed `.claude/settings.json`.
+Sessions pick hooks up when they start (or after `/hooks`).
+"""
+import json
+import os
+import re
+import sys
+import time
+
+from aiohttp import web
+
+THEMES = ('paper', 'midnight', 'deck', 'signal', 'daylight', 'system')
+EVENTS = (('SessionStart', 'start'), ('UserPromptSubmit', 'prompt'), ('Stop', 'stop'))
+MARK = 'hub_hook.py'
+
+
+class Folders:
+    def __init__(self, hub, root, data):
+        self.hub, self.root = hub, root
+        self.cfg_path = os.path.join(data, 'config.json')
+
+    def ui(self):
+        """the window's settings (theme, text size)"""
+        if getattr(self, '_ui', None) is None:
+            self._ui = self.cfg().get('ui') or {'theme': 'paper', 'fs': 1}
+        return self._ui
+
+    def cfg(self):
+        try:
+            return json.load(open(self.cfg_path, encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+
+    def save(self, cfg):
+        json.dump(cfg, open(self.cfg_path, 'w', encoding='utf-8'), indent=2)
+
+    def hook_cmd(self, arg):
+        return 'python "%s" %s' % (os.path.join(self.root, 'tools', 'hub_hook.py').replace(os.sep, '/'), arg)
+
+    @staticmethod
+    def has_hooks(settings_file):
+        try:
+            d = json.load(open(settings_file, encoding='utf-8'))
+        except (OSError, ValueError):
+            return False
+        return all(any(MARK in (h.get('command') or '') for g in d.get('hooks', {}).get(ev, [])
+                       for h in g.get('hooks', [])) for ev, _ in EVENTS)
+
+    def state(self, folder):
+        return (self.has_hooks(os.path.join(folder, '.claude', 'settings.local.json'))
+                or self.has_hooks(os.path.join(folder, '.claude', 'settings.json')))
+
+    def add(self, folder):
+        folder = os.path.abspath(os.path.expanduser(str(folder).strip().strip('"')))
+        if not os.path.isdir(folder):
+            return None, 'not a folder: %s' % folder
+        if not self.state(folder):
+            f = os.path.join(folder, '.claude', 'settings.local.json')
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            try:
+                cur = json.load(open(f, encoding='utf-8')) if os.path.exists(f) else {}
+            except ValueError:
+                return None, 'its .claude/settings.local.json is not valid JSON; fix that first'
+            hooks = cur.setdefault('hooks', {})
+            for ev, arg in EVENTS:
+                groups = hooks.setdefault(ev, [])
+                if not any(MARK in (h.get('command') or '') for g in groups for h in g.get('hooks', [])):
+                    groups.append({'hooks': [{'type': 'command', 'command': self.hook_cmd(arg), 'timeout': 5}]})
+            json.dump(cur, open(f, 'w', encoding='utf-8'), indent=2)
+            ex = os.path.join(folder, '.git', 'info', 'exclude')
+            if os.path.isdir(os.path.dirname(ex)):
+                have = open(ex, encoding='utf-8').read() if os.path.exists(ex) else ''
+                if '.claude/settings.local.json' not in have:
+                    open(ex, 'a', encoding='utf-8').write(('' if not have or have.endswith('\n') else '\n')
+                                                          + '.claude/settings.local.json\n')
+        cfg = self.cfg()
+        lst = cfg.setdefault('folders', [])
+        if not any(os.path.normcase(x) == os.path.normcase(folder) for x in lst):
+            lst.append(folder)
+        roots = cfg.setdefault('file_roots', list(self.hub.chat.file_roots))     # (its pictures / .md show in chat)
+        if not any(os.path.normcase(os.path.commonpath([folder, r])) == os.path.normcase(os.path.abspath(r))
+                   for r in roots if os.path.splitdrive(r)[0].lower() == os.path.splitdrive(folder)[0].lower()):
+            roots.append(folder)
+        orch = getattr(self.hub, 'orch', None)                 # (plus what the hub itself adds: the skills folder)
+        self.hub.chat.file_roots = roots + [x for x in (orch.extra_roots if orch else []) if x not in roots]
+        self.save(cfg)
+        return folder, None
+
+    def remove(self, folder):
+        folder = os.path.abspath(folder)
+        f = os.path.join(folder, '.claude', 'settings.local.json')
+        try:
+            cur = json.load(open(f, encoding='utf-8'))
+            for ev, _ in EVENTS:
+                groups = [g for g in cur.get('hooks', {}).get(ev, [])
+                          if not any(MARK in (h.get('command') or '') for h in g.get('hooks', []))]
+                if groups:
+                    cur['hooks'][ev] = groups
+                else:
+                    cur.get('hooks', {}).pop(ev, None)
+            if not cur.get('hooks'):
+                cur.pop('hooks', None)
+            if cur:
+                json.dump(cur, open(f, 'w', encoding='utf-8'), indent=2)
+            else:
+                os.remove(f)
+        except (OSError, ValueError):
+            pass
+        cfg = self.cfg()
+        cfg['folders'] = [x for x in cfg.get('folders', []) if os.path.normcase(x) != os.path.normcase(folder)]
+        self.save(cfg)
+        return not self.state(folder)
+
+    def folder_of(self, cwd):
+        """the folder (of the ones added) that a session works in, or None"""
+        c, best = os.path.normcase(os.path.abspath(cwd)), None
+        for f in [self.root] + self.cfg().get('folders', []):
+            k = os.path.normcase(os.path.abspath(f))
+            if (c == k or c.startswith(k.rstrip('\\/') + os.sep)) and (best is None or len(k) > len(best[0])):
+                best = (k, f)
+        return best[1] if best else None
+
+    def model_of(self, folder):
+        """the model new Claude Code sessions in a folder start with (`model` in its .claude/settings.local.json)"""
+        try:
+            return json.load(open(os.path.join(folder, '.claude', 'settings.local.json'), encoding='utf-8')).get('model')
+        except (OSError, ValueError, AttributeError):
+            return None
+
+    def set_model(self, folder, model):
+        folder = os.path.abspath(str(folder or ''))
+        if not os.path.isdir(folder):
+            return 'not a folder: %s' % folder
+        model = str(model or '').strip()
+        if model and not re.fullmatch(r'[A-Za-z0-9._\-\[\]]{2,60}', model):
+            return 'not a model name: %s' % model
+        f = os.path.join(folder, '.claude', 'settings.local.json')
+        try:
+            cur = json.load(open(f, encoding='utf-8')) if os.path.exists(f) else {}
+        except ValueError:
+            return 'its .claude/settings.local.json is not valid JSON; fix that first'
+        if model:
+            cur['model'] = model
+        else:
+            cur.pop('model', None)
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        json.dump(cur, open(f, 'w', encoding='utf-8'), indent=2)
+        return None
+
+    def listing(self):
+        now = time.time()
+        seen = {}                             # folder name -> sessions seen there lately
+        for label, last in self.hub.db.execute('SELECT label, last FROM sessions WHERE last > ?', (now - 7 * 86400,)):
+            seen.setdefault(label.split('/')[0].lower(), []).append(last)
+        cfg, out, done = self.cfg(), [], set()
+        for folder in [self.root] + cfg.get('folders', []):
+            key = os.path.normcase(os.path.abspath(folder))
+            if key in done:
+                continue
+            done.add(key)
+            out.append({'path': folder, 'name': os.path.basename(folder), 'exists': os.path.isdir(folder),
+                        'hooks': self.state(folder), 'home': key == os.path.normcase(self.root),
+                        'committed': self.has_hooks(os.path.join(folder, '.claude', 'settings.json'))})
+        return out
+
+    # -- agents that are not Claude Code: they join over MCP (hub/mcp_server.py) or with the command-line tool -----
+    def apps(self):
+        """programs with an MCP config file the hub knows how to write: (id, name, config file, format, usual name)"""
+        home, roam = os.path.expanduser('~'), os.environ.get('APPDATA') or ''
+        return [('antigravity', 'Antigravity (Gemini)', os.path.join(home, '.gemini', 'config', 'mcp_config.json'), 'json', 'gemini'),
+                ('codex', 'OpenAI Codex CLI (GPT)', os.path.join(home, '.codex', 'config.toml'), 'toml', 'gpt'),
+                ('cursor', 'Cursor', os.path.join(home, '.cursor', 'mcp.json'), 'json', 'cursor'),
+                ('windsurf', 'Windsurf', os.path.join(home, '.codeium', 'windsurf', 'mcp_config.json'), 'json', 'windsurf'),
+                ('claude-desktop', 'Claude Desktop', os.path.join(roam, 'Claude', 'claude_desktop_config.json'), 'json', 'claude-desktop')]
+
+    def mcp_entry(self, name):
+        py = sys.executable.replace('pythonw.exe', 'python.exe').replace(os.sep, '/')
+        return {'command': py, 'args': [os.path.join(self.root, 'hub', 'mcp_server.py').replace(os.sep, '/')],
+                'env': {'HUB_AGENT': name}}
+
+    def connect_info(self):
+        apps = []
+        for aid, title, path, fmt, usual in self.apps():
+            here, name = os.path.isdir(os.path.dirname(path)), ''
+            try:
+                text = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
+            except OSError:
+                text = ''
+            if fmt == 'json' and text:
+                try:
+                    name = (json.loads(text).get('mcpServers', {}).get('hub', {}).get('env') or {}).get('HUB_AGENT', '')
+                    name = name or ('?' if 'hub' in json.loads(text).get('mcpServers', {}) else '')
+                except ValueError:
+                    pass
+            elif fmt == 'toml' and '[mcp_servers.hub]' in text:
+                m = re.search(r'HUB_AGENT\s*=\s*"([^"]+)"', text)
+                name = m.group(1) if m else '?'
+            apps.append({'id': aid, 'name': title, 'path': path, 'found': here, 'agent': name, 'usual': usual})
+        e = self.mcp_entry('NAME')
+        return {'apps': apps, 'entry': e, 'cli': os.path.join(self.root, 'tools', 'hub.py').replace(os.sep, '/'),
+                'python': e['command']}
+
+    def connect_install(self, aid, name):
+        name = re.sub(r'[^A-Za-z0-9_.\-]', '-', str(name or '').strip())[:32]
+        app = next((a for a in self.apps() if a[0] == aid), None)
+        if not app or len(name) < 2:
+            return 'give the agent a name (letters, digits, - _ .)'
+        _, title, path, fmt, _ = app
+        if not os.path.isdir(os.path.dirname(path)):
+            return '%s is not installed here (no %s)' % (title, os.path.dirname(path))
+        text = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
+        if text and not os.path.exists(path + '.bak-hub'):
+            open(path + '.bak-hub', 'w', encoding='utf-8').write(text)
+        e = self.mcp_entry(name)
+        if fmt == 'json':
+            try:
+                d = json.loads(text) if text.strip() else {}
+            except ValueError:
+                return 'its config file is not valid JSON; fix that first'
+            d.setdefault('mcpServers', {})['hub'] = e
+            json.dump(d, open(path, 'w', encoding='utf-8'), indent=2)
+        else:
+            block = '[mcp_servers.hub]\ncommand = "%s"\nargs = ["%s"]\nenv = { HUB_AGENT = "%s" }\n' % (e['command'], e['args'][0], name)
+            text = re.sub(r'\[mcp_servers\.hub\]\n(?:(?!\[).*\n?)*', '', text).rstrip('\n')
+            open(path, 'w', encoding='utf-8').write((text + '\n\n' if text else '') + block)
+        return None
+
+    def routes(self):
+        def guard(req):
+            return req.headers.get('X-Hub') == '1'
+
+        async def connect_get(_):
+            return web.json_response(self.connect_info(), headers={'Cache-Control': 'no-store'})
+
+        async def connect_set(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            err = self.connect_install(b.get('app'), b.get('name'))
+            return web.json_response({'ok': not err, 'error': err})
+
+        async def get(_):
+            return web.json_response({'folders': self.listing()}, headers={'Cache-Control': 'no-store'})
+
+        async def add(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            folder, err = self.add((await req.json()).get('path') or '')
+            return web.json_response({'ok': not err, 'error': err, 'path': folder})
+
+        async def remove(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            return web.json_response({'ok': self.remove((await req.json()).get('path') or '')})
+
+        async def model(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            err = self.set_model(b.get('path'), b.get('model'))
+            return web.json_response({'ok': not err, 'error': err})
+
+        async def settings_get(_):
+            return web.json_response(self.ui())
+
+        async def settings_set(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            cfg = self.cfg()
+            cfg['ui'] = {'theme': b.get('theme') if b.get('theme') in THEMES else 'paper',
+                         'fs': max(0.8, min(1.6, float(b.get('fs') or 1)))}
+            self.save(cfg)
+            self._ui = cfg['ui']
+            return web.json_response({'ok': True})
+
+        return [web.get('/api/folders', get), web.post('/api/folders/add', add),
+                web.post('/api/folders/remove', remove), web.get('/api/settings', settings_get),
+                web.post('/api/settings', settings_set), web.get('/api/connect', connect_get),
+                web.post('/api/connect/install', connect_set), web.post('/api/folders/model', model)]

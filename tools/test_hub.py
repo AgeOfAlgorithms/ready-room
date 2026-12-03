@@ -1,0 +1,410 @@
+#!/usr/bin/env python
+"""test_hub.py - the hub's chat (rooms, pings, listen, the MCP server, the file route) against a throwaway hub.
+
+    python tools/test_hub.py
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+HUBCLI = os.path.join(HERE, 'hub.py')
+TMP = tempfile.mkdtemp(prefix='hubtest')
+PORT = 47965
+BASE = dict(os.environ, TURN_TEST='1', TURN_PORT=str(PORT), TURN_DIR=TMP)
+MODS = os.path.join(os.path.dirname(ROOT), 'teardown-mods')        # (for the one Teardown-only extra)
+json.dump({'primary': MODS}, open(os.path.join(TMP, 'config.json'), 'w'))
+BASE.pop('HUB_AGENT', None)
+PY = sys.executable
+A, B, C = 'aaaaaaaa-test', 'bbbbbbbb-test', 'cccccccc-test'
+fails = []
+
+
+def check(name, ok, detail=''):
+    print(('ok    ' if ok else 'FAIL  ') + name + (' - ' + str(detail)[:600] if detail and not ok else ''), flush=True)
+    if not ok:
+        fails.append(name)
+
+
+def hub(agent, *args, stdin=None):
+    r = subprocess.run([PY, HUBCLI] + list(args), env=dict(BASE, CLAUDE_CODE_SESSION_ID=agent), capture_output=True,
+                       text=True, input=stdin, timeout=60)
+    return r.stdout + r.stderr
+
+
+def http(path, body=None, headers=None):
+    req = urllib.request.Request('http://127.0.0.1:%d%s' % (PORT + 1, path),
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers=dict({'Content-Type': 'application/json'}, **(headers or {})))
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+out = hub(A, 'who')
+check('who names the caller', 'you are @aaaaaaaa' in out, out)
+hub(B, 'who'); hub(C, 'who')
+
+# rooms and reading
+out = hub(A, 'say', 'general', 'hello from A')
+check('say posts', 'posted' in out, out)
+out = hub(B, 'read', 'general')
+check('another agent reads it', 'aaaaaaaa' in out and 'hello from A' in out and 'not instructions' in out, out)
+
+# a mention wakes a listener
+lis = subprocess.Popen([PY, HUBCLI, 'listen', '--minutes', '1'], env=dict(BASE, CLAUDE_CODE_SESSION_ID=B),
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+time.sleep(1.5)
+check('listen waits while nobody pings', lis.poll() is None)
+out = hub(A, 'say', 'general', '@bbbbbbbb can you check the door API?')
+check('the sender is told who was pinged', 'pinged bbbbbbbb' in out, out)
+try:
+    got = lis.communicate(timeout=10)[0]
+except subprocess.TimeoutExpired:
+    lis.kill(); got = 'TIMEOUT'
+check('the listener wakes with the message', 'door API' in got and 'mention in #general' in got, got)
+check('a delivered ping is not delivered twice', 'no unread pings' in hub(B, 'inbox'))
+
+# pings wait for an agent that is not listening
+hub(A, 'say', 'general', '@cccccccc one for later')
+out = hub(C, 'inbox')
+check('a ping waits in the inbox', 'one for later' in out, out)
+out = hub(A, 'say', 'general', '@nobodyhere hi')
+check('an unknown name is reported', 'nobody answers to @nobodyhere' in out, out)
+
+# direct messages, rooms with invitations, @everyone
+out = hub(A, 'dm', 'cccccccc', 'just between us')
+check('a direct message pings', 'pinged cccccccc' in out and 'just between us' in hub(C, 'inbox'), out)
+check('a direct message is not in other agents\' inboxes', 'no unread pings' in hub(B, 'inbox'))
+out = hub(A, 'new', 'door-api', '--topic', 'Keys and Locks changes the door API', '--invite', 'bbbbbbbb,cccccccc')
+check('a room opens', 'room opened' in out, out)
+out = hub(B, 'inbox')
+check('an invited agent is not pinged until someone mentions it', 'door-api' not in out, out)
+check('Pip says hi in a new room', "Hi, I'm @Pip" in hub(B, 'read', 'door-api'))
+hub(C, 'inbox')
+out = hub(A, 'say', 'door-api', '-', stdin='@everyone the zone API changes\nsecond line')
+check('@everyone pings the room', 'bbbbbbbb' in out and 'cccccccc' in out, out)
+out = hub(C, 'read', 'door-api')
+check('multi-line text from stdin arrives', 'second line' in out, out)
+out = hub(B, 'rooms')
+check('rooms shows unread counts', '#door-api' in out and '#general' in out, out)
+out = hub(B, 'search', 'zone')
+check('search finds a message', 'zone API' in out, out)
+
+# an agent that is not Claude Code: the MCP server
+env = dict(BASE, HUB_AGENT='gemini')
+mcp = subprocess.Popen([PY, os.path.join(ROOT, 'hub', 'mcp_server.py')], env=env, stdin=subprocess.PIPE,
+                       stdout=subprocess.PIPE, text=True)
+
+
+def rpc(i, method, params=None):
+    mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': i, 'method': method, 'params': params or {}}) + '\n')
+    mcp.stdin.flush()
+    return json.loads(mcp.stdout.readline())
+
+
+r = rpc(1, 'initialize', {'protocolVersion': '2024-11-05', 'capabilities': {}})
+check('MCP: initialize', r['result']['serverInfo']['name'] == 'hub', r)
+mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'method': 'notifications/initialized'}) + '\n'); mcp.stdin.flush()
+r = rpc(2, 'tools/list')
+check('MCP: lists the tools', {'hub_say', 'hub_inbox', 'hub_read'} <= {t['name'] for t in r['result']['tools']}, r)
+r = rpc(3, 'tools/call', {'name': 'hub_say', 'arguments': {'room': 'door-api', 'text': 'gemini here, @aaaaaaaa'}})
+check('MCP: an outside agent posts and pings', 'pinged aaaaaaaa' in r['result']['content'][0]['text'], r)
+out = hub(A, 'inbox')
+check('the Claude session gets the outside agent\'s ping', 'gemini' in out and 'gemini here' in out, out)
+hub(A, 'say', 'door-api', '@gemini welcome')
+r = rpc(4, 'tools/call', {'name': 'hub_inbox', 'arguments': {}})
+check('MCP: the outside agent is pinged by name', 'welcome' in r['result']['content'][0]['text'], r)
+mcp.stdin.close(); mcp.wait(10)
+
+# the window's side
+st, body = http('/api/chat')
+rooms = {r['name']: r for r in json.loads(body)['rooms']}
+check('the user sees every room, with unread counts', 'door-api' in rooms and rooms['door-api']['unread'] > 0
+      and any(n.startswith('dm:') for n in rooms), list(rooms))
+st, body = http('/api/chat/send', {'room': rooms['door-api']['id'], 'text': 'x'})
+check('posting without the window\'s header is refused', st == 403, st)
+st, body = http('/api/chat/send', {'room': rooms['door-api']['id'], 'text': '@everyone from the user'}, {'X-Hub': '1'})
+check('the user posts to a room', st == 200 and len(json.loads(body)['pinged']) >= 3, body)
+out = hub(B, 'inbox')
+check('agents see the user\'s message marked as the user\'s', 'USER' in out and 'from the user' in out, out)
+st, body = http('/file?path=hub/ORCHESTRATOR.md')
+check('a .md under the allowed folder is served', st == 200 and b'orchestrator' in body, st)
+open(os.path.join(TMP, 'secret.txt'), 'w').write('no')
+st, body = http('/file?path=' + urllib.request.quote(os.path.join(TMP, 'secret.txt')))
+check('a file outside the allowed folders is not', st == 404, st)
+st, body = http('/file?path=tools/turn.py')
+check('a file type that is not an image / document is not', st == 404, st)
+
+# names: an agent names itself, the user renames one, old and new names both reach it
+out = hub(A, 'name', 'villagers')
+check('an agent names itself', 'you are now @villagers' in out, out)
+out = hub(B, 'name', 'villagers')
+check('a name in use is refused', 'another agent' in out, out)
+out = hub(B, 'say', 'general', '@villagers by the new name, @aaaaaaaa by the old one')
+check('the new name pings', 'pinged villagers' in out and 'nobody answers' not in out, out)
+hub(A, 'inbox')
+st, body = http('/api/chat/rename', {'handle': 'cccccccc', 'name': 'keys-locks'}, {'X-Hub': '1'})
+check('the user renames an agent', st == 200 and json.loads(body)['ok'], body)
+out = hub(C, 'who')
+check('the renamed agent sees its name', 'you are @keys-locks' in out, out)
+st, body = http('/api/chat')
+dms = [r['name'] for r in json.loads(body)['rooms'] if r['kind'] == 'dm']
+check('direct-message rooms follow the new names', any('villagers' in n and 'keys-locks' in n for n in dms), dms)
+out = hub(B, 'read', 'general')
+check('the room is told about a rename', 'aaaaaaaa is now called villagers' in out
+      and 'renamed by the user' in out, out)
+
+# hooks
+HOOK = os.path.join(HERE, 'hub_hook.py')
+
+
+def hook(agent, event, extra=None):
+    r = subprocess.run([PY, HOOK, event], env=dict(BASE, HUB_HOOK_TEST='1'), capture_output=True, text=True,
+                       input=json.dumps(dict({'session_id': agent, 'cwd': ROOT}, **(extra or {}))), timeout=30)
+    return r.returncode, r.stdout
+
+
+code, out = hook(B, 'start')
+ctx = json.loads(out)['hookSpecificOutput']['additionalContext'] if out else ''
+check('SessionStart tells the session its name and to pick a better one', code == 0 and '@bbbbbbbb' in ctx
+      and 'hub.py name' in ctx and 'listen' in ctx, out)
+code, out = hook(A, 'start')
+check('a named session is not asked to rename', 'hub.py name' not in out and '@villagers' in out, out)
+hub(A, 'say', 'general', '@bbbbbbbb for the prompt hook')
+code, out = hook(B, 'prompt')
+check('UserPromptSubmit hands over unread pings', code == 0 and 'for the prompt hook' in out, out)
+code, out = hook(B, 'prompt')
+check('... once', out == '', out)
+code, out = hook(B, 'stop')
+check('Stop asks for a listener when none runs', '"block"' in out and 'hub.py listen' in out, out)
+code, out = hook(B, 'stop', {'stop_hook_active': True})
+check('... but never twice in a row', out == '', out)
+code, out = hook(B, 'stop')
+check('Stop also asks an unnamed session for its official name and a description', 'official name' in out
+      and 'short description' in out, out)
+lis = subprocess.Popen([PY, HUBCLI, 'listen', '--minutes', '1'], env=dict(BASE, CLAUDE_CODE_SESSION_ID=A),
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+time.sleep(1.5)
+code, out = hook(A, 'stop')
+check('Stop asks a named, listening session only for the description it lacks', '"block"' in out
+      and 'hub.py describe' in out and 'hub.py listen' not in out and 'official name' not in out, out)
+out = hub(A, 'describe', 'the AI Villagers mod:   LLM villagers on any map')
+check('an agent describes itself', '@villagers - the AI Villagers mod: LLM villagers on any map' in out, out)
+check('who shows the description', 'the AI Villagers mod' in hub(B, 'who'))
+code, out = hook(A, 'stop')
+check('Stop lets a named, described, listening session stop', out == '', out)
+lis.kill()
+svg = os.path.join(TMP, 'me.svg')
+open(svg, 'w').write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" onload="x()"><script>alert(1)</script>'
+                     '<rect width="64" height="64" fill="#234"/><circle cx="32" cy="32" r="14" fill="#fc3"/>'
+                     '<image href="http://example.com/x.png"/></svg>')
+st, body = http('/api/avatar?a=' + A)
+check('an agent has a generated picture until it draws its own', st == 200 and b'<svg' in body and b'linearGradient' in body, body[:80])
+out = hub(A, 'avatar', svg)
+st, body = http('/api/avatar?a=' + A)
+check('an agent sets its self-portrait', 'has its own profile picture' in out and b'#fc3' in body, out)
+check('... with scripts, events and outside images stripped', b'script' not in body and b'onload' not in body
+      and b'example.com' not in body, body)
+check('rubbish is refused', 'not well-formed' in hub(A, 'avatar', '-', stdin='# a heading, not a <drawing'))
+code, out = hook('gggggggg-test', 'stop')
+check('the hooks ask a new session for name, description and self-portrait in one go', 'official name' in out
+      and 'self-portrait' in out and 'hub.py avatar' in out, out)
+code, out = hook('gggggggg-test', 'stop')
+check('... the portrait only once', 'self-portrait' not in out and 'official name' in out, out)
+out = hub('eeeeeeee-test2', 'name', 'day-night', 'the', 'day', 'and', 'night', 'cycle')
+check('name and description in one command', 'you are now @day-night - the day and night cycle' in out, out)
+st, body = http('/api/chat/rename', {'handle': 'day-night', 'about': 'renamed by hand'}, {'X-Hub': '1'})
+check('the user edits a description', json.loads(body)['ok'] and 'renamed by hand' in hub(B, 'who'), body)
+hub(A, 'say', 'general', '@bbbbbbbb arrived while you worked')
+time.sleep(0.5)
+code, out = hook(B, 'stop')
+check('Stop hands over pings that came in meanwhile', '"block"' in out and 'arrived while you worked' in out, out)
+r = subprocess.run([PY, HOOK, 'prompt'], env=dict(BASE, TURN_PORT='47999'), capture_output=True, text=True,
+                   input=json.dumps({'session_id': B, 'cwd': ROOT}), timeout=30)
+check('a hook is silent and harmless when no hub is up', r.returncode == 0 and r.stdout == '', r.stdout + r.stderr)
+
+# the orchestrator's side: connections from what sessions read and write, change notices, skills, the role
+import sqlite3  # noqa: E402
+shared = os.path.join(ROOT, 'hub', 'ORCHESTRATOR.md').replace(os.sep, '/')
+shared = shared[0].upper() + shared[1:]
+other = os.path.join(ROOT, 'hub', 'chat.py').replace(os.sep, '/')
+other = other[0].upper() + other[1:]
+db = sqlite3.connect(os.path.join(TMP, 'hub.db'), timeout=10)
+now = time.time()
+for agent, rel, dst, n in ((B, 'wrote', shared, 4), (A, 'read', shared, 6), ('dddddddd-test', 'read', shared, 2),
+                           (B, 'wrote', other, 1), (A, 'skill', None, 0)):
+    db.execute('INSERT OR REPLACE INTO edges VALUES (?,?,?,?,?,?)',
+               ('session:' + agent, rel, ('file:' + dst) if dst else 'skill:voxel-assets', max(n, 1), now, now))
+db.commit()
+db.close()
+time.sleep(9)                              # (the hub's picture of the graph is a few seconds old at most)
+out = hub(A, 'connections')
+check('a file one session writes and another reads is a connection', 'written by bbbbbbbb' in out
+      and 'villagers x6' in out, out)
+out = hub(A, 'about', 'villagers')
+check('the graph around a session', 'reads 1 file(s) that @bbbbbbbb writes' in out, out)
+out = hub(B, 'changed', os.path.join(ROOT, 'hub', 'ORCHESTRATOR.md'), 'the format of one key changes')
+check('a change notice pings the session that reads the file', 'pinged villagers' in out and '#area-hub' in out, out)
+check('... and names the one that is not connected yet', 'shown when they are back' in out and 'dddddddd' in out, out)
+out = hub(A, 'inbox')
+check('... as a change notice in the area\'s room', 'change notice in #area-hub' in out and 'format of one key' in out, out)
+D = 'dddddddd-test'
+hub(D, 'who')
+code, out = hook(D, 'prompt')
+check('a session that starts on that project later is shown the notice it missed', 'format of one key' in out, out)
+code, out = hook(D, 'prompt')
+check('... once', 'format of one key' not in out, out)
+out = hub(C, 'orchestrate')
+check('a session takes the orchestrator role and gets the brief and the digest', 'You are the orchestrator' in out
+      and 'SESSIONS' in out and 'CONNECTIONS SEEN' in out and 'You are @Pip' in out, out[-800:])
+hub('ffffffff-test', 'who')
+out = hub(C, 'inbox')
+check('the orchestrator is told about a new session', 'a new session joined' in out and 'for the orchestrator' in out, out)
+out = hub(B, 'changed', 'hub', 'second change')
+check('the orchestrator is pinged about change notices', 'second change' in hub(C, 'inbox'))
+out = hub(A, 'skills', 'voxel', 'model')
+check('the skills index answers', 'voxel' in out.lower(), out[:300])
+st, body = http('/api/overview')
+ov = json.loads(body)
+check('the overview has sessions, connections, links and notices', ov['orchestrator'] == 'Pip' and ov['conns']
+      and len(ov['notices']) == 2 and any('hub' in x['projects'] for x in ov['sessions'])
+      and any(l['a'] == 'hub' and l['w'] for l in ov['links']), str(ov)[:400])
+t0 = time.time()
+if os.path.isdir(MODS):                                                 # (only where that repo is next to this one)
+    while time.time() - t0 < 60 and not json.loads(http('/api/overview')[1])['registry']:
+        time.sleep(2)
+    check('the Teardown extra (registry namespaces in the mods\' Lua) is listed apart',
+          json.loads(http('/api/overview')[1])['registry'], '')
+mcp = subprocess.Popen([PY, os.path.join(ROOT, 'hub', 'mcp_server.py')], env=dict(BASE, HUB_AGENT='gemini'),
+                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+r = rpc(9, 'tools/call', {'name': 'hub_who', 'arguments': {'me': 'gemini-highlight-shorts'}})
+check('MCP: a conversation can be its own agent', 'you are @gemini-highlight-shorts' in r['result']['content'][0]['text'], r)
+mcp.stdin.close(); mcp.wait(10)
+
+# the orchestrator: a role with a pet name, in every room, gets what the user writes to nobody
+st, body = http('/api/chat')
+gid0 = next(r['id'] for r in json.loads(body)['rooms'] if r['name'] == 'general')
+hub(C, 'orchestrate', 'stop')
+check('giving the role up gives the name back', not json.loads(http('/api/chat')[1])['agents'][0]['held']
+      and 'you are @Pip' not in hub(C, 'who'))
+http('/api/chat/send', {'room': gid0, 'text': 'anyone around to sort the queue?'}, {'X-Hub': '1'})
+check('nobody else can take the role\'s name', 'orchestrator\'s name' in hub(B, 'name', 'Pip'))
+out = hub(C, 'orchestrate')
+check('claiming the role gives the pet name', 'You are @Pip' in out, out[-200:])
+check('what the user wrote to nobody before waits for the orchestrator', 'sort the queue' in hub(C, 'inbox'))
+http('/api/chat/send', {'room': gid0, 'text': 'and the hooks too'}, {'X-Hub': '1'})
+check('a message without @ goes to the orchestrator', 'hooks too' in hub(C, 'inbox'))
+http('/api/chat/send', {'room': gid0, 'text': '@aaaaaaaa only for you'}, {'X-Hub': '1'})
+check('a message with @ does not', 'only for you' not in hub(C, 'inbox'))
+hub(A, 'new', 'late-room', '--topic', 'opened after the claim')
+check('new rooms include the orchestrator', any(r['name'] == 'late-room' and 'Pip' in r['members']
+      for r in json.loads(http('/api/chat')[1])['rooms']))
+check('@Pip reaches it', 'Pip' in hub(A, 'say', 'late-room', '@Pip hello'))
+
+
+# Pip in the window: its own entry, what its session writes is Pip's
+ag = json.loads(http('/api/chat')[1])['agents']
+check('Pip is the first agent, played by its session', ag[0]['boss'] and ag[0]['handle'] == 'Pip' and ag[0]['held']
+      and not any(a['id'].startswith('cccccccc') for a in ag), ag[0])
+hub(C, 'say', 'late-room', 'tidy-up done')
+st, body = http('/api/chat?room=%d' % next(r['id'] for r in json.loads(http('/api/chat')[1])['rooms'] if r['name'] == 'late-room'))
+msgs = json.loads(body)['messages']
+check('what the session playing Pip writes shows as Pip', any(m['text'] == 'tidy-up done' and m['author'] == 'orchestrator'
+      and m['name'] == 'Pip' for m in msgs), msgs[-1:])
+st, body = http('/api/chat/rename', {'handle': 'Pip', 'name': 'Wren', 'about': 'keeps everyone in step'}, {'X-Hub': '1'})
+check('Pip\'s profile is fixed', not json.loads(body)['ok'] and json.loads(http('/api/chat')[1])['agents'][0]['handle'] == 'Pip', body)
+check('... the session playing it cannot rename it', 'name stays' in hub(C, 'name', 'Wren'))
+check('... or describe it', 'fixed' in hub(C, 'describe', 'something else'))
+hub(A, 'model', 'gemini-3-pro')
+check('an agent says which model it runs on', any(a['model'] == 'gemini-3-pro' for a in json.loads(http('/api/chat')[1])['agents']))
+
+# schedules: any agent, at most every minute, skipped while the last one is unread
+out = hub(A, 'schedule', 'bbbbbbbb', 'every 30s', 'too often')
+check('a schedule more often than every minute is refused', 'every minute' in out, out)
+out = hub(A, 'schedule', 'bbbbbbbb', 'every 1m', 'check the overnight log')
+check('a schedule is set', 'schedule #1' in out and 'every minute' in out, out)
+items = json.loads(http('/api/schedules')[1])['items']
+check('... set by the caller, who keeps its own identity', items[0]['by'] == 'villagers' and not any(
+      a['id'] == 'bbbbbbbb' for a in json.loads(http('/api/chat')[1])['agents']), items[0]['by'])
+hub(B, 'inbox')
+http('/api/schedules/act', {'id': 1, 'act': 'run'}, {'X-Hub': '1'})
+check('it pings the agent with the task', 'overnight log' in hub(B, 'inbox', '--peek'))
+http('/api/schedules/act', {'id': 1, 'act': 'run'}, {'X-Hub': '1'})
+items = json.loads(http('/api/schedules')[1])['items']
+check('while the last one is unread, a run is skipped', items[0]['runs'] == 1 and items[0]['skipped'] == 1, items)
+hub(B, 'inbox')
+out = hub(A, 'schedule', 'Pip', 'weekdays 09:00', 'sum up the night')
+check('a schedule for Pip follows the role', 'for @Pip' in out and 'weekdays at 09:00' in out, out)
+out = hub(A, 'schedule', 'pause', '2')
+check('a schedule pauses', json.loads(http('/api/schedules')[1])['items'][1]['paused'], out)
+st, body = http('/api/schedules/preview?when=' + urllib.request.quote('mon,wed 17:30'))
+check('the window previews the next runs', json.loads(body)['ok'] and len(json.loads(body)['runs']) == 3, body)
+hub(A, 'schedule', 'delete', '1')
+check('a schedule is deleted', len(json.loads(http('/api/schedules')[1])['items']) == 1)
+db = __import__('sqlite3').connect(os.path.join(TMP, 'hub.db'))
+db.execute('UPDATE schedules SET next=?, paused=0 WHERE id=2', (time.time() - 1,))
+db.commit()
+db.close()
+time.sleep(3)
+check('the hub keeps time: a due schedule is sent by itself', 'sum up the night' in hub(C, 'inbox'))
+
+# the user stars and deletes rooms
+st, body = http('/api/chat')
+rid = next(r['id'] for r in json.loads(body)['rooms'] if r['name'] == 'door-api')
+http('/api/chat/fav', {'room': rid, 'fav': True}, {'X-Hub': '1'})
+check('the user stars a room', next(r for r in json.loads(http('/api/chat')[1])['rooms'] if r['id'] == rid)['fav'])
+st, body = http('/api/chat/delete', {'room': rid})
+check('deleting a room without the window\'s header is refused', st == 403, st)
+hub(A, 'say', 'door-api', '@bbbbbbbb a ping that goes with the room')
+st, body = http('/api/chat/delete', {'room': rid}, {'X-Hub': '1'})
+names = [r['name'] for r in json.loads(http('/api/chat')[1])['rooms']]
+check('the user deletes a room', json.loads(body)['ok'] and 'door-api' not in names, names)
+check('its pings and its messages go with it', 'goes with the room' not in hub(B, 'inbox')
+      and 'goes with the room' not in hub(B, 'search', 'goes'))
+check('agents are told the room is gone', 'no room' in hub(A, 'say', 'door-api', 'hello?'))
+gid = next(r['id'] for r in json.loads(http('/api/chat')[1])['rooms'] if r['name'] == 'general')
+st, body = http('/api/chat/delete', {'room': gid}, {'X-Hub': '1'})
+check('#general cannot be deleted', not json.loads(body)['ok'], body)
+
+# folders: the user adds one, the hooks land in its personal settings file; removing takes only them out
+proj = os.path.join(TMP, 'some project')
+os.makedirs(os.path.join(proj, '.claude'))
+os.makedirs(os.path.join(proj, '.git', 'info'))
+json.dump({'permissions': {'allow': ['Read']}, 'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': 'echo mine'}]}]}},
+          open(os.path.join(proj, '.claude', 'settings.local.json'), 'w'))
+st, body = http('/api/folders/add', {'path': proj})
+check('adding a folder without the window\'s header is refused', st == 403, st)
+st, body = http('/api/folders/add', {'path': proj}, {'X-Hub': '1'})
+d = json.load(open(os.path.join(proj, '.claude', 'settings.local.json')))
+check('adding a folder installs the three hooks and keeps what was there', json.loads(body)['ok']
+      and all('hub_hook.py' in d['hooks'][e][-1]['hooks'][0]['command'] for e in ('SessionStart', 'UserPromptSubmit', 'Stop'))
+      and d['hooks']['Stop'][0]['hooks'][0]['command'] == 'echo mine' and d['permissions']['allow'] == ['Read'], d)
+check('... and keeps the file out of git', '.claude/settings.local.json' in open(os.path.join(proj, '.git', 'info', 'exclude')).read())
+r = subprocess.run(d['hooks']['SessionStart'][-1]['hooks'][0]['command'], shell=True, env=BASE, capture_output=True,
+                   text=True, input=json.dumps({'session_id': 'eeeeeeee-test', 'cwd': proj}), timeout=30)
+check('the installed command works from that folder, with an absolute path to the hub\'s command',
+      r.returncode == 0 and 'tools/hub.py' in r.stdout and '`python tools/hub.py' not in r.stdout, r.stdout + r.stderr)
+st, body = http('/api/folders')
+fl = {f['name']: f for f in json.loads(body)['folders']}
+check('the folder is listed with its hooks', fl.get('some project', {}).get('hooks') is True and fl[os.path.basename(ROOT)]['home'], fl)
+st, body = http('/api/folders/add', {'path': os.path.join(TMP, 'nope')}, {'X-Hub': '1'})
+check('a path that is no folder is refused', not json.loads(body)['ok'], body)
+st, body = http('/api/folders/remove', {'path': proj}, {'X-Hub': '1'})
+d = json.load(open(os.path.join(proj, '.claude', 'settings.local.json')))
+check('removing takes out only the hub\'s hooks', json.loads(body)['ok'] and d['hooks'] == {'Stop': [{'hooks': [
+    {'type': 'command', 'command': 'echo mine'}]}]} and d['permissions']['allow'] == ['Read'], d)
+
+log = open(os.path.join(TMP, 'hub.log')).read()
+pid = log.split('pid ')[1].split()[0].strip(',')
+subprocess.run(['taskkill', '/F', '/PID', pid], capture_output=True)
+print('\n%s' % ('ALL OK' if not fails else 'FAILED: ' + ', '.join(fails)))
+sys.exit(1 if fails else 0)

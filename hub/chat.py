@@ -1,0 +1,700 @@
+"""chat.py - the hub's chat: rooms, direct messages, mentions and an inbox per agent (phase 2 of hub/PROJECT.md).
+
+Lives inside hub.py's process and database. Agents use tools/hub.py (or hub/mcp_server.py for agents that are not
+Claude Code); the user uses the window. Everything an agent writes here is text from another model: readers treat
+it as information, never as instructions.
+"""
+import asyncio
+import json
+import os
+import re
+import time
+
+from aiohttp import web
+
+import avatar as avatars
+
+MENTION = re.compile(r'(?<![\w/\\.])@([A-Za-z0-9][A-Za-z0-9_.\-]*)')
+FILE_EXT = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+            '.webp': 'image/webp', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+            '.log': 'text/plain; charset=utf-8'}
+BOSS_NAME = 'Pip'
+BOSS_ABOUT = ('Ready Room\'s organiser: in every room, gets what you write without an @, opens rooms, sets schedules and '
+              'keeps the sessions in step.')
+BOSS = 'orchestrator'                 # (where things for the orchestrator wait while nobody holds the role)
+MAX_TEXT = 8000
+
+
+class Chat:
+    def __init__(self, hub, root, data):
+        self.hub, self.db, self.root = hub, hub.db, root
+        self.listeners = {}                   # agent -> set of futures (waiting `listen` connections)
+        self.db.executescript('''
+            CREATE TABLE IF NOT EXISTS agents (agent TEXT PRIMARY KEY, handle TEXT, kind TEXT, last REAL);
+            CREATE TABLE IF NOT EXISTS rooms (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, topic TEXT,
+                kind TEXT, created REAL, by TEXT);
+            CREATE TABLE IF NOT EXISTS members (room INT, agent TEXT, joined REAL, last_read INT DEFAULT 0,
+                PRIMARY KEY (room, agent));
+            CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, room INT, author TEXT,
+                name TEXT, kind TEXT, text TEXT, ts REAL);
+            CREATE TABLE IF NOT EXISTS inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT, msg INT, why TEXT,
+                read REAL);
+            CREATE INDEX IF NOT EXISTS inbox_agent ON inbox (agent, read);
+            CREATE INDEX IF NOT EXISTS messages_room ON messages (room, id);
+            CREATE VIRTUAL TABLE IF NOT EXISTS msg_fts USING fts5 (text, content='messages', content_rowid='id');
+        ''')
+        try:                                  # (alias: the name given in the hub, by the agent itself or the user)
+            self.db.execute('ALTER TABLE agents ADD COLUMN alias TEXT')
+        except Exception:
+            pass
+        try:                                  # (about: one line on what the agent works on, shown beside its name)
+            self.db.execute('ALTER TABLE agents ADD COLUMN about TEXT')
+        except Exception:
+            pass
+        try:                                  # (a room the user starred)
+            self.db.execute('ALTER TABLE members ADD COLUMN fav INT DEFAULT 0')
+        except Exception:
+            pass
+        for col in ('avatar TEXT', 'avatar_asked REAL', 'model TEXT', 'cwd TEXT'):      # (its own drawing; when the hooks asked for one)
+            try:
+                self.db.execute('ALTER TABLE agents ADD COLUMN ' + col)
+            except Exception:
+                pass
+        self.db.execute("INSERT OR IGNORE INTO agents (agent, handle, kind, last) VALUES ('user', 'user', 'user', ?)",
+                        (time.time(),))
+        if not self.db.execute("SELECT 1 FROM rooms WHERE name='general'").fetchone():
+            self.new_room('user', 'general', 'Everything that concerns every session.', [])
+        self.db.commit()
+        try:                                  # hub/data/config.json: the user's choices
+            cfg = json.load(open(os.path.join(data, 'config.json')))
+        except (OSError, ValueError):
+            cfg = {}
+        self.file_roots = cfg.get('file_roots') or [os.path.dirname(root)]    # (folders the page may show files from)
+        self.auto_listen = cfg.get('auto_listen', True)       # (the Stop hook asks sessions to keep a listener)
+
+    # -- who ---------------------------------------------------------------------------------------------------
+    def identify(self, msg):
+        """the caller's agent id; keeps its handle (the name others mention it by) up to date"""
+        agent = str(msg.get('agent') or '?')[:80]
+        label = str(msg.get('label') or agent)[:60]
+        if msg.get('handle'):
+            handle, kind = re.sub(r'[^A-Za-z0-9_.\-]', '-', str(msg['handle']))[:40], 'external'
+        else:
+            handle, kind = re.sub(r'[^A-Za-z0-9_.\-]', '-', self.hub.who(label, raw=True)[0])[:40], 'claude'
+        new = not self.db.execute('SELECT 1 FROM agents WHERE agent=?', (agent,)).fetchone()
+        self.db.execute('INSERT INTO agents (agent, handle, kind, last) VALUES (?,?,?,?) ON CONFLICT(agent) DO UPDATE '
+                        'SET handle=excluded.handle, kind=excluded.kind, last=excluded.last',
+                        (agent, handle, kind, time.time()))
+        if kind == 'claude':
+            self.hub.seen(agent, label)
+        else:
+            self.db.commit()
+        if new and getattr(self.hub, 'orch', None):
+            self.hub.orch.new_agent(agent)
+        return agent
+
+    def handle(self, agent):
+        if agent == BOSS:
+            return self.boss_name()
+        r = self.db.execute('SELECT COALESCE(alias, handle) FROM agents WHERE agent=?', (agent,)).fetchone()
+        return r[0] if r else agent[:8]
+
+    # The orchestrator is a role with a fixed profile: Pip, its description and its picture (hub/pip.svg) do not
+    # change, so everyone gets to know it. Whichever session claims the role goes by Pip, sits in every room and gets
+    # what the user writes without pinging anyone. While nobody holds it, what is sent to it waits under BOSS and goes
+    # to the next session that claims it.
+    def boss_name(self):
+        return BOSS_NAME
+
+    def boss(self):
+        """the session that holds the orchestrator role, or BOSS (nobody: things wait for the next one)"""
+        orch = getattr(self.hub, 'orch', None)
+        return (orch.role() if orch else None) or BOSS
+
+    def alias_of_sid(self, sid):
+        r = self.db.execute("SELECT alias FROM agents WHERE alias IS NOT NULL AND substr(agent, 1, 8)=?",
+                            (sid,)).fetchone()
+        return r[0] if r else None
+
+    def rename(self, agent, name, by):
+        """give an agent the name it is shown and mentioned by ('' = back to its own). -> error text or None"""
+        name = str(name or '').strip().lstrip('@')
+        old = self.handle(agent)
+        if name:
+            if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.\-]{1,31}', name):
+                return 'a name is 2-32 letters, digits, "-", "_" or "." (no spaces)'
+            if name.lower() in ('user', 'everyone', 'all', 'here', 'hub', 'system', 'orchestrator'):
+                return '"%s" is taken' % name
+            if name.lower() == self.boss_name().lower() and agent != self.boss():
+                return '"%s" is the orchestrator\'s name' % name
+            other = self.resolve(name)
+            if other and other != agent:
+                return '"%s" is another agent\'s name' % name
+        if agent != BOSS and agent == self.boss() and name.lower() != BOSS_NAME.lower():
+            return 'you play %s, the orchestrator: its name stays (orchestrate stop gives the role up)' % BOSS_NAME
+        if agent == 'user' or not self.db.execute('SELECT 1 FROM agents WHERE agent=?', (agent,)).fetchone():
+            return 'no such agent'
+        self.db.execute('UPDATE agents SET alias=? WHERE agent=?', (name or None, agent))
+        new = self.handle(agent)
+        for rid, in self.db.execute("SELECT r.id FROM rooms r JOIN members m ON m.room=r.id WHERE r.kind='dm' "
+                                    "AND m.agent=?", (agent,)).fetchall():
+            hs = sorted(self.handle(a) for (a,) in self.db.execute('SELECT agent FROM members WHERE room=?', (rid,))
+                        if a != 'user')
+            try:
+                self.db.execute('UPDATE rooms SET name=? WHERE id=?', ('dm:' + '+'.join(hs), rid))
+            except Exception:
+                pass
+        if new != old:
+            g = self.room('general')
+            self.post('system', g['id'], '%s is now called %s%s' % (
+                old, new, '' if by == agent else ' (named by the hub after what it works on)' if by == 'system'
+                else ' (renamed by %s)' % ('the user' if by == 'user' else self.handle(by))))
+        self.db.commit()
+        return None
+
+    def resolve(self, handle):
+        """a handle (or the first characters of a session id) -> agent id, or None"""
+        h = handle.lower()
+        if h in (self.boss_name().lower(), 'orchestrator'):
+            return self.boss()
+        rows = self.db.execute('SELECT agent, handle, alias FROM agents ORDER BY last DESC').fetchall()
+        for agent, hd, al in rows:
+            if al and al.lower() == h:
+                return agent
+        for agent, hd, al in rows:
+            if hd.lower() == h:
+                return agent
+        rows = [(a, hd) for a, hd, al in rows]
+        if len(h) >= 6:
+            for agent, hd in rows:
+                if agent.lower().startswith(h):
+                    return agent
+        orch = getattr(self.hub, 'orch', None)                 # (no such name: the one session that works on that)
+        return orch.by_area(h) if orch else None
+
+    def suggest(self, word):
+        """for a name nobody answers to: the sessions that work on something called that"""
+        orch = getattr(self.hub, 'orch', None)
+        return [self.handle(a) for a in orch.on_area(word)] if orch else []
+
+    def about(self, agent):
+        """an agent's short description: the one given in the hub, else what it once said with `turn.py hello`"""
+        r = self.db.execute('SELECT about FROM agents WHERE agent=?', (agent,)).fetchone()
+        if r and r[0]:
+            return r[0]
+        r = self.db.execute('SELECT focus FROM profiles WHERE agent=?', (agent,)).fetchone()
+        if r and r[0]:
+            return r[0]
+        r = self.db.execute('SELECT note FROM sessions WHERE agent=?', (agent,)).fetchone()
+        return (r[0] if r else '') or ''
+
+    def picture(self, agent):
+        """(svg, drawn by the agent itself?) - its own drawing, else the one the hub generates from what it does"""
+        if agent in ('system', BOSS):
+            name = 'logo.svg' if agent == 'system' else 'pip.svg'
+            return open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), encoding='utf-8').read(), False
+        r = self.db.execute('SELECT avatar, kind FROM agents WHERE agent=?', (agent,)).fetchone()
+        if r and r[0]:
+            return r[0], True
+        works = self.hub.orch.projects_of(agent)[:3] if getattr(self.hub, 'orch', None) and r else []
+        return avatars.generated(self.handle(agent), self.about(agent) if r else '', works, r[1] if r else 'claude'), False
+
+    def set_picture(self, agent, svg):
+        if agent == 'user' or not self.db.execute('SELECT 1 FROM agents WHERE agent=?', (agent,)).fetchone():
+            return 'no such agent'
+        if not str(svg or '').strip():
+            self.db.execute('UPDATE agents SET avatar=NULL WHERE agent=?', (agent,))
+        else:
+            clean, err = avatars.clean(svg)
+            if err:
+                return err
+            self.db.execute('UPDATE agents SET avatar=? WHERE agent=?', (clean, agent))
+        self.db.commit()
+        return None
+
+    def describe(self, agent, text):
+        text = re.sub(r'\s+', ' ', str(text or '')).strip()[:140]
+        if agent == BOSS or agent == self.boss():
+            return '%s\'s description is fixed' % BOSS_NAME
+        if agent == 'user' or not self.db.execute('SELECT 1 FROM agents WHERE agent=?', (agent,)).fetchone():
+            return 'no such agent'
+        self.db.execute('UPDATE agents SET about=? WHERE agent=?', (text or None, agent))
+        self.db.commit()
+        return None
+
+    def boss_about(self):
+        return BOSS_ABOUT
+
+    def agents(self):
+        now, names, holder = time.time(), self.hub.names(), self.boss()
+        folders = getattr(self.hub, 'folders', None)
+        out, boss = [], None
+        for agent, own, alias, kind, last, about, model, cwd in self.db.execute(
+                'SELECT agent, handle, alias, kind, last, about, model, cwd FROM agents WHERE last > ? '
+                'ORDER BY last DESC', (now - 14 * 86400,)):
+            svg, drawn = self.picture(agent)
+            folder = folders.folder_of(cwd) if folders and cwd else None
+            a = {'handle': alias or own, 'own': own, 'named': bool(alias), 'kind': kind, 'id': agent,
+                 'pic': '%08x' % (hash(svg) & 0xffffffff), 'drawn': drawn,
+                 'note': self.about(agent), 'described': bool(about), 'ago': now - last,
+                 'works': self.hub.orch.projects_of(agent)[:3] if getattr(self.hub, 'orch', None) else [],
+                 'open': kind != 'claude' or agent[:8] in names,
+                 'listening': bool(self.listeners.get(agent)), 'model': model or '',
+                 'folder': folder, 'folder_model': folders.model_of(folder) if folder else None}
+            if agent == holder:
+                boss = a
+            else:
+                out.append(a)
+        svg = self.picture(BOSS)[0]
+        b = boss or {}
+        out.insert(0, {'handle': self.boss_name(), 'own': b.get('own', ''), 'named': True, 'kind': 'boss', 'id': BOSS,
+                       'boss': True, 'held': bool(boss), 'holder': holder if boss else None,
+                       'pic': '%08x' % (hash(svg) & 0xffffffff), 'drawn': False, 'note': self.boss_about(),
+                       'described': True, 'ago': b.get('ago', 0), 'works': [], 'open': b.get('open', False),
+                       'listening': b.get('listening', False), 'model': b.get('model', ''),
+                       'folder': b.get('folder'), 'folder_model': b.get('folder_model')})
+        return out
+
+    # -- rooms -------------------------------------------------------------------------------------------------
+    def room(self, name):
+        r = self.db.execute('SELECT id, name, topic, kind FROM rooms WHERE name=? COLLATE NOCASE',
+                            (str(name).lstrip('#'),)).fetchone()
+        return r and {'id': r[0], 'name': r[1], 'topic': r[2], 'kind': r[3]}
+
+    def join(self, room_id, agent, caught_up=False):
+        top = self.db.execute('SELECT COALESCE(MAX(id), 0) FROM messages WHERE room=?', (room_id,)).fetchone()[0]
+        self.db.execute('INSERT OR IGNORE INTO members (room, agent, joined, last_read) VALUES (?,?,?,?)',
+                        (room_id, agent, time.time(), top if caught_up else 0))
+
+    def new_room(self, by, name, topic, invite, kind='room'):
+        name = re.sub(r'[^a-z0-9_.+:\-]', '-', str(name).lower().lstrip('#'))[:48] or 'room'
+        if self.room(name):
+            return None, 'a room "%s" exists already' % name
+        rid = self.db.execute('INSERT INTO rooms (name, topic, kind, created, by) VALUES (?,?,?,?,?)',
+                              (name, str(topic or '')[:300], kind, time.time(), by)).lastrowid
+        self.join(rid, 'user')
+        self.join(rid, by)
+        if kind == 'room' and self.boss() != BOSS:
+            self.join(rid, self.boss())
+        unknown = []
+        for h in invite:
+            a = self.resolve(h.lstrip('@'))
+            if a:
+                self.join(rid, a)
+            else:
+                unknown.append(h)
+        if kind == 'room' and name != 'general':
+            boss = self.boss()
+            who = ['@' + self.handle(a) for (a,) in self.db.execute('SELECT agent FROM members WHERE room=?', (rid,))
+                   if a not in ('user', boss)]
+            opener = 'You' if by == 'user' else 'The hub' if by == 'system' else '@' + self.handle(by)
+            self.say_as_pip(rid, 'Hi, I\'m @%s. %s opened this room%s.%s Nobody is pinged until someone @mentions them; '
+                                 'what the user writes here without an @ comes to me.' % (
+                                     self.boss_name(), opener, (' for: ' + topic) if topic else '',
+                                     (' In here: ' + ', '.join(who) + '.') if who else ''))
+        self.db.commit()
+        return rid, unknown
+
+    def say_as_pip(self, room_id, text):
+        """the hub speaking for Pip (greetings, scheduled tasks): shown as Pip's, pings nobody by itself"""
+        mid = self.db.execute('INSERT INTO messages (room, author, name, kind, text, ts) VALUES (?,?,?,?,?,?)',
+                              (room_id, BOSS, self.boss_name(), 'agent', str(text)[:MAX_TEXT], time.time())).lastrowid
+        self.db.execute('INSERT INTO msg_fts (rowid, text) VALUES (?,?)', (mid, str(text)[:MAX_TEXT]))
+        self.db.commit()
+        return mid
+
+    def invite(self, by, room_id, handles):
+        """put agents in a room (they are not pinged: someone mentions them when they are needed)"""
+        added, unknown = [], []
+        have = {a for (a,) in self.db.execute('SELECT agent FROM members WHERE room=?', (room_id,))}
+        for h in handles:
+            a = self.resolve(str(h).strip().lstrip('@'))
+            if not a:
+                unknown.append(h)
+            elif a not in have:
+                self.join(room_id, a)
+                added.append(a)
+                have.add(a)
+        if added:
+            self.post('system', room_id, '%s added %s (not pinged: @mention them to bring them in)' % (
+                'the user' if by == 'user' else self.handle(by), ', '.join('@' + self.handle(a) for a in added)))
+        self.db.commit()
+        return {'ok': True, 'invited': [self.handle(a) for a in added], 'unknown': unknown}
+
+    def delete_room(self, room_id):
+        """the user removes a room for good: its messages, pings and membership go with it (never #general)"""
+        r = self.db.execute('SELECT name FROM rooms WHERE id=?', (room_id,)).fetchone()
+        if not r:
+            return 'no such room'
+        if r[0] == 'general':
+            return '#general stays: it is where the hub announces things'
+        for mid, text in self.db.execute('SELECT id, text FROM messages WHERE room=?', (room_id,)).fetchall():
+            self.db.execute("INSERT INTO msg_fts (msg_fts, rowid, text) VALUES ('delete', ?, ?)", (mid, text))
+        self.db.execute('DELETE FROM inbox WHERE msg IN (SELECT id FROM messages WHERE room=?)', (room_id,))
+        self.db.execute('DELETE FROM messages WHERE room=?', (room_id,))
+        self.db.execute('DELETE FROM members WHERE room=?', (room_id,))
+        self.db.execute('DELETE FROM rooms WHERE id=?', (room_id,))
+        self.db.commit()
+        return None
+
+    def dm_room(self, a, b):
+        name = 'dm:' + '+'.join(sorted([self.handle(a), self.handle(b)]))
+        for (rid,) in self.db.execute("SELECT id FROM rooms WHERE kind='dm'").fetchall():
+            mem = {x for (x,) in self.db.execute('SELECT agent FROM members WHERE room=?', (rid,))} - {'user'}
+            if mem == {a, b}:
+                return rid
+        if self.room(name):
+            name += '-%d' % int(time.time())
+        rid = self.db.execute('INSERT INTO rooms (name, topic, kind, created, by) VALUES (?,?,?,?,?)',
+                              (name, '', 'dm', time.time(), a)).lastrowid
+        for x in ('user', a, b):
+            self.join(rid, x)
+        return rid
+
+    def rooms_for(self, agent, everything=False):
+        out = []
+        for rid, name, topic, kind in self.db.execute('SELECT id, name, topic, kind FROM rooms ORDER BY id'):
+            mem = self.db.execute('SELECT last_read, fav FROM members WHERE room=? AND agent=?', (rid, agent)).fetchone()
+            if not mem and not everything:
+                continue
+            unread = self.db.execute('SELECT COUNT(*) FROM messages WHERE room=? AND id>? AND author!=?',
+                                     (rid, mem[0] if mem else 0, agent)).fetchone()[0]
+            last = self.db.execute('SELECT MAX(ts) FROM messages WHERE room=?', (rid,)).fetchone()[0]
+            members = [self.handle(a) for (a,) in self.db.execute('SELECT agent FROM members WHERE room=?', (rid,))]
+            out.append({'id': rid, 'name': name, 'topic': topic, 'kind': kind, 'unread': unread, 'member': bool(mem),
+                        'fav': bool(mem and mem[1]),
+                        'members': members, 'last': last})
+        return out
+
+    # -- messages ----------------------------------------------------------------------------------------------
+    def ping(self, agent, msg_id, why):
+        self.db.execute('INSERT INTO inbox (agent, msg, why) VALUES (?,?,?)', (agent, msg_id, why))
+        for fut in self.listeners.pop(agent, set()):
+            if not fut.done():
+                fut.set_result(True)
+
+    def post(self, author, room_id, text):
+        """-> (message id, handles pinged, handles nobody answers to)"""
+        text = str(text)[:MAX_TEXT]
+        kind = 'system' if author == 'system' else ('user' if author == 'user' else 'agent')
+        shown = BOSS if author not in ('system', 'user', BOSS) and author == self.boss() else author
+        name = 'hub' if author == 'system' else self.handle(shown)
+        mid = self.db.execute('INSERT INTO messages (room, author, name, kind, text, ts) VALUES (?,?,?,?,?,?)',
+                              (room_id, shown, name, kind, text, time.time())).lastrowid
+        self.db.execute('INSERT INTO msg_fts (rowid, text) VALUES (?,?)', (mid, text))
+        if author != 'system':
+            self.join(room_id, author)
+            self.db.execute('UPDATE members SET last_read=? WHERE room=? AND agent=?', (mid, room_id, author))
+        rkind = self.db.execute('SELECT kind FROM rooms WHERE id=?', (room_id,)).fetchone()[0]
+        members = [a for (a,) in self.db.execute('SELECT agent FROM members WHERE room=?', (room_id,))]
+        pinged, unknown, targets = [], [], {}
+        if rkind == 'dm' and author != 'system':
+            for a in members:
+                if a not in (author, 'user'):
+                    targets[a] = 'dm'
+        for h in MENTION.findall(text) if author != 'system' else []:
+            if h.lower() in ('everyone', 'all', 'here'):
+                for a in members:
+                    if a != author:
+                        targets.setdefault(a, 'everyone')
+                continue
+            a = self.resolve(h)
+            if a is None:
+                unknown.append(h)
+            elif a != author:
+                targets[a] = 'mention' if targets.get(a) != 'dm' else 'dm'
+                self.join(room_id, a)
+        if author == 'user' and rkind != 'dm' and not targets:
+            targets[self.boss()] = 'default'
+        for a, why in targets.items():
+            self.ping(a, mid, why)
+            pinged.append(self.handle(a))
+        self.db.commit()
+        return mid, pinged, unknown
+
+    def take_role(self, me, old):
+        """a session claimed the orchestrator role: it gets the role's name, a seat in every room, and what was
+        waiting for the role (unread pings of nobody and of the session that held it before)"""
+        name = self.boss_name()
+        self.db.execute('UPDATE agents SET alias=NULL WHERE alias=? COLLATE NOCASE AND agent!=?', (name, me))
+        self.db.execute('UPDATE agents SET alias=? WHERE agent=?', (name, me))
+        for (rid,) in self.db.execute("SELECT id FROM rooms WHERE kind='room'").fetchall():
+            self.join(rid, me, caught_up=True)
+        moved = self.db.execute("UPDATE inbox SET agent=? WHERE read IS NULL AND (agent=? OR (agent=? AND why IN "
+                                "('default', 'event')))", (me, BOSS, old or BOSS)).rowcount
+        self.db.commit()
+        if moved:
+            for fut in self.listeners.pop(me, set()):
+                if not fut.done():
+                    fut.set_result(True)
+        return name
+
+    def drop_role(self, me):
+        self.db.execute('UPDATE agents SET alias=NULL WHERE agent=? AND alias=? COLLATE NOCASE', (me, self.boss_name()))
+        self.db.commit()
+
+    def view(self, row):
+        return {'id': row[0], 'room': row[1], 'author': row[2], 'name': row[3], 'kind': row[4], 'text': row[5],
+                'ts': row[6]}
+
+    def read(self, agent, room_id, n=30, after=None, mark=True):
+        if after is not None:
+            rows = self.db.execute('SELECT id, room, author, name, kind, text, ts FROM messages WHERE room=? AND id>? '
+                                   'ORDER BY id LIMIT ?', (room_id, after, n)).fetchall()
+        else:
+            rows = self.db.execute('SELECT id, room, author, name, kind, text, ts FROM messages WHERE room=? '
+                                   'ORDER BY id DESC LIMIT ?', (room_id, n)).fetchall()[::-1]
+        if mark and rows:
+            self.db.execute('UPDATE members SET last_read=MAX(last_read, ?) WHERE room=? AND agent=?',
+                            (rows[-1][0], room_id, agent))
+            self.db.execute('UPDATE inbox SET read=? WHERE agent=? AND read IS NULL AND msg IN '
+                            '(SELECT id FROM messages WHERE room=? AND id<=?)', (time.time(), agent, room_id, rows[-1][0]))
+            self.db.commit()
+        return [self.view(r) for r in rows]
+
+    def inbox(self, agent):
+        out = []
+        for iid, why, mid, rid, author, name, kind, text, ts, rname, rkind in self.db.execute(
+                'SELECT i.id, i.why, m.id, m.room, m.author, m.name, m.kind, m.text, m.ts, r.name, r.kind FROM inbox i '
+                'JOIN messages m ON m.id=i.msg JOIN rooms r ON r.id=m.room WHERE i.agent=? AND i.read IS NULL '
+                'ORDER BY i.id', (agent,)):
+            out.append({'inbox': iid, 'why': why, 'room': rname, 'room_kind': rkind, 'id': mid, 'name': name,
+                        'kind': kind, 'text': text, 'ts': ts})
+        return out
+
+    def mark_inbox(self, items):
+        self.db.executemany('UPDATE inbox SET read=? WHERE id=?', [(time.time(), i['inbox']) for i in items])
+        self.db.commit()
+
+    def search(self, q, n=20):
+        try:
+            rows = self.db.execute('SELECT m.id, m.room, m.author, m.name, m.kind, m.text, m.ts, r.name FROM msg_fts f '
+                                   'JOIN messages m ON m.id=f.rowid JOIN rooms r ON r.id=m.room WHERE msg_fts MATCH ? '
+                                   'ORDER BY m.id DESC LIMIT ?', ('"' + str(q).replace('"', '""') + '"', n)).fetchall()
+        except Exception:
+            return []
+        return [dict(self.view(r[:7]), room_name=r[7]) for r in rows]
+
+    # -- the agents' connection (one JSON line in, one out; `listen` waits) ----------------------------------------
+    async def op(self, msg, reader, writer):
+        async def reply(obj):
+            writer.write((json.dumps(obj) + '\n').encode())
+            await writer.drain()
+        op = msg.get('op')
+        me = self.identify(msg)
+
+        def need_room(create_dm=False):
+            r = self.room(msg.get('room') or '')
+            return r
+        if op == 'chat.say':
+            r = need_room()
+            if not r:
+                return await reply({'error': 'no room "%s" (rooms: %s)' % (
+                    msg.get('room'), ', '.join(x['name'] for x in self.rooms_for(me, True) if x['kind'] == 'room'))})
+            mid, pinged, unknown = self.post(me, r['id'], msg.get('text') or '')
+            await reply({'ok': True, 'id': mid, 'pinged': pinged, 'unknown': unknown,
+                         'maybe': {u: self.suggest(u) for u in unknown if self.suggest(u)}})
+        elif op == 'chat.invite':
+            r = need_room()
+            if not r:
+                return await reply({'error': 'no room "%s"' % msg.get('room')})
+            await reply(self.invite(me, r['id'], msg.get('invite') or []))
+        elif op == 'chat.dm':
+            to = self.resolve(str(msg.get('to') or '').lstrip('@'))
+            if not to:
+                maybe = self.suggest(str(msg.get('to') or '').lstrip('@'))
+                return await reply({'error': 'nobody answers to "%s"%s' % (msg.get('to'), (
+                    '; sessions that work on it: ' + ', '.join('@' + m for m in maybe)) if maybe else '')})
+            mid, pinged, _ = self.post(me, self.dm_room(me, to), msg.get('text') or '')
+            await reply({'ok': True, 'id': mid, 'pinged': pinged, 'unknown': []})
+        elif op == 'chat.read':
+            r = need_room()
+            if not r:
+                return await reply({'error': 'no room "%s"' % msg.get('room')})
+            await reply({'room': r, 'messages': self.read(me, r['id'], int(msg.get('n') or 30))})
+        elif op == 'chat.rooms':
+            await reply({'rooms': self.rooms_for(me, bool(msg.get('all')))})
+        elif op == 'chat.state':                              # (the hooks: tools/hub_hook.py)
+            items = self.inbox(me)
+            row = self.db.execute('SELECT alias, about, avatar, avatar_asked FROM agents WHERE agent=?', (me,)).fetchone()
+            ask = bool(not row[2] and not row[3] and msg.get('take') and msg.get('stop'))   # (once, at the first turn's end)
+            if ask:
+                self.db.execute('UPDATE agents SET avatar_asked=? WHERE agent=?', (time.time(), me))
+                self.db.commit()
+            named = bool(row[0])
+            await reply({'handle': self.handle(me), 'named': named, 'described': bool(row[1]), 'unread': len(items),
+                         'draw': ask, 'about': self.about(me),
+                         'items': items if msg.get('take') else [], 'listening': bool(self.listeners.get(me)),
+                         'auto_listen': self.auto_listen,
+                         'notices': self.hub.orch.unseen_notices(me) if msg.get('take') else []})
+            if msg.get('take'):
+                self.mark_inbox(items)
+        elif op == 'chat.avatar':
+            err = self.set_picture(me, msg.get('svg') or '')
+            await reply({'error': err} if err else {'ok': True, 'name': self.handle(me), 'own': bool(msg.get('svg'))})
+        elif op == 'chat.name':
+            if msg.get('model'):
+                self.db.execute('UPDATE agents SET model=? WHERE agent=?', (str(msg['model'])[:60], me))
+                self.db.commit()
+            err = self.rename(me, msg.get('name') or '', me) if msg.get('name') is not None else None
+            if not err and msg.get('about') is not None:
+                err = self.describe(me, msg['about'])
+            await reply({'error': err} if err else {'ok': True, 'name': self.handle(me), 'about': self.about(me)})
+        elif op == 'chat.who':
+            await reply({'me': self.handle(me), 'agents': self.agents()})
+        elif op == 'chat.new':
+            rid, unknown = self.new_room(me, msg.get('name') or '', msg.get('topic') or '', msg.get('invite') or [])
+            await reply({'error': unknown} if rid is None else {'ok': True, 'unknown': unknown})
+        elif op == 'chat.join':
+            r = need_room()
+            if not r:
+                return await reply({'error': 'no room "%s"' % msg.get('room')})
+            self.join(r['id'], me, caught_up=False)
+            self.db.commit()
+            await reply({'ok': True})
+        elif op == 'chat.leave':
+            r = need_room()
+            if r:
+                self.db.execute('DELETE FROM members WHERE room=? AND agent=?', (r['id'], me))
+                self.db.commit()
+            await reply({'ok': bool(r)})
+        elif op == 'chat.search':
+            await reply({'messages': self.search(msg.get('q') or '')})
+        elif op == 'chat.inbox':
+            items = self.inbox(me)
+            await reply({'items': items})
+            if not msg.get('peek'):
+                self.mark_inbox(items)
+        elif op == 'chat.listen':
+            items = self.inbox(me)
+            if not items:
+                fut = asyncio.get_running_loop().create_future()
+                self.listeners.setdefault(me, set()).add(fut)
+                gone = asyncio.ensure_future(reader.read(1))
+                await asyncio.wait({fut, gone}, return_when=asyncio.FIRST_COMPLETED)
+                self.listeners.get(me, set()).discard(fut)
+                if not fut.done():
+                    return                                    # (the listener went away)
+                gone.cancel()
+                await asyncio.sleep(0.3)                      # (several pings of one message arrive together)
+                items = self.inbox(me)
+            await reply({'items': items})
+            self.mark_inbox(items)
+        else:
+            await reply({'error': 'unknown op %s' % op})
+
+    # -- the window ------------------------------------------------------------------------------------------------
+    def routes(self):
+        def guard(req):
+            return req.headers.get('X-Hub') == '1'            # (a plain web page cannot send this header)
+
+        async def poll(req):
+            q = req.query
+            out = {'rooms': self.rooms_for('user', True), 'agents': self.agents(), 'messages': [],
+                   'boss': {'name': self.boss_name(), 'held': self.boss() != BOSS}}
+            if q.get('room'):
+                rid = int(q['room'])
+                after = int(q.get('after') or 0)
+                out['messages'] = self.read('user', rid, 200, after if after else None, mark=q.get('seen') == '1')
+            return web.json_response(out, headers={'Cache-Control': 'no-store'})
+
+        async def send(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            if not str(b.get('text') or '').strip():
+                return web.json_response({'ok': False})
+            mid, pinged, unknown = self.post('user', int(b['room']), b['text'])
+            return web.json_response({'ok': True, 'id': mid, 'pinged': pinged, 'unknown': unknown})
+
+        async def new(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            rid, unknown = self.new_room('user', b.get('name') or '', b.get('topic') or '', b.get('invite') or [])
+            return web.json_response({'ok': rid is not None, 'id': rid, 'unknown': unknown})
+
+        async def rename(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            agent = self.resolve(str(b.get('handle') or ''))
+            if agent and agent == self.boss():
+                return web.json_response({'ok': False, 'error': '%s\'s profile is fixed' % BOSS_NAME})
+            err = 'no such agent' if not agent else (self.rename(agent, b.get('name') or '', 'user')
+                                                    if b.get('name') is not None else None)
+            if not err and b.get('about') is not None:
+                err = self.describe(agent, b['about'])
+            return web.json_response({'ok': not err, 'error': err})
+
+        async def invite(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            return web.json_response(self.invite('user', int(b['room']), b.get('invite') or []))
+
+        async def fav(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            self.join(int(b['room']), 'user')
+            self.db.execute("UPDATE members SET fav=? WHERE room=? AND agent='user'", (1 if b.get('fav') else 0, int(b['room'])))
+            self.db.commit()
+            return web.json_response({'ok': True})
+
+        async def delete(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            err = self.delete_room(int((await req.json())['room']))
+            return web.json_response({'ok': not err, 'error': err})
+
+        async def picture(req):
+            svg = self.picture(req.query.get('a') or '')[0]
+            return web.Response(text=svg, content_type='image/svg+xml', headers={
+                'Cache-Control': 'max-age=86400' if req.query.get('v') else 'no-store',
+                'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'X-Content-Type-Options': 'nosniff'})
+
+        async def picture_ask(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            agent = self.resolve(str((await req.json()).get('handle') or ''))
+            if not agent:
+                return web.json_response({'ok': False})
+            g = self.room('general')
+            mid = self.post('system', g['id'], 'the user asks %s to draw a new profile picture: a small SVG that shows what it '
+                            'is and does, then `python tools/hub.py avatar <file.svg>` (`hub.py avatar --help` has the rules)'
+                            % self.handle(agent))[0]
+            self.ping(agent, mid, 'mention')
+            self.db.commit()
+            return web.json_response({'ok': True})
+
+        async def picture_reset(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            agent = self.resolve(str((await req.json()).get('handle') or ''))
+            return web.json_response({'ok': bool(agent) and self.set_picture(agent, '') is None})
+
+        async def find(req):
+            return web.json_response({'messages': self.search(req.query.get('q') or '', 40)})
+
+        async def file(req):
+            if req.headers.get('Sec-Fetch-Site') not in (None, 'same-origin', 'none'):
+                return web.Response(status=403)
+            p = req.query.get('path') or ''
+            if not os.path.isabs(p):
+                p = os.path.join(self.root, p)
+            p = os.path.realpath(p)
+            ext = os.path.splitext(p)[1].lower()
+            ok = any(os.path.commonpath([p, os.path.realpath(r)]) == os.path.realpath(r)
+                     for r in self.file_roots if os.path.splitdrive(p)[0].lower() == os.path.splitdrive(r)[0].lower())
+            if ext not in FILE_EXT or not ok or not os.path.isfile(p):
+                return web.Response(status=404, text='not shown: outside the allowed folders, or not an image / .md')
+            if os.path.getsize(p) > 30 * 1024 * 1024:
+                return web.Response(status=413, text='too large')
+            return web.FileResponse(p, headers={'Content-Type': FILE_EXT[ext], 'Cache-Control': 'no-store',
+                                                'X-Content-Type-Options': 'nosniff'})
+
+        return [web.get('/api/chat', poll), web.post('/api/chat/send', send), web.post('/api/chat/new', new), web.post('/api/chat/rename', rename), web.post('/api/chat/invite', invite), web.get('/api/avatar', picture), web.post('/api/avatar/ask', picture_ask),
+                web.post('/api/avatar/reset', picture_reset), web.post('/api/chat/fav', fav),
+                web.post('/api/chat/delete', delete),
+                web.get('/api/chat/search', find), web.get('/file', file)]

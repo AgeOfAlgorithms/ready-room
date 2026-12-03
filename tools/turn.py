@@ -1,0 +1,306 @@
+#!/usr/bin/env python
+"""turn.py - a session's side of the hub (hub/hub.py): fair, resource-aware turns for test runs on this PC.
+
+    python tools/turn.py run [options] -- <command ...>   wait for a turn, run the command, release
+    python tools/turn.py status                           what runs, what waits and why
+    python tools/turn.py hello [NOTE]                     register this session (shows in the window)
+    pythonw tools/turn.py gui                             open the hub's window (starts the hub when none is up)
+
+`run` options:
+    --what TEXT      what this run is, "<mod>: <what>" (shown in the queue)
+    --minutes N      time cap, default 10, max 20 (the command's process tree is killed past it, exit 3)
+    --wait MIN       give up when no turn came within this long (default 60, exit 2)
+    --excl LIST      exclusive resources, comma separated. Default "game,gpu": a game test, one at a time.
+                     "none" for a task that only needs CPU / RAM / some VRAM and may run beside others;
+                     "gpu" for a job that wants the whole GPU; any other name (a port, a file) works too
+    --cpu N --ram GB --vram GB   first guess of what the run needs. Only a first guess: the hub measures every run
+                     and uses what the last runs of the same kind really took
+    --kind NAME      what kind of run this is, for those measurements (default: the text before ":" in --what)
+    --game NAME      teardown / dst / other: the icon in the window (default: guessed)
+
+Launch `run` as a background command: the wait can be long, and the session is re-invoked when it ends. One ticket
+per agent (a Claude session; its subagents count as the same agent). The command gets TEARDOWN_TURN in its
+environment; runners with their own `.testlock` code skip it then. Exit code: the command's own; 2 = not run
+(refused, cancelled, or no turn within --wait); 3 = killed at the time cap or cancelled by the user while running.
+
+Stdlib only, any Python. The hub itself needs the conda env `hub`. Test knobs (environment): TURN_PORT, TURN_DIR,
+TURN_TEST=1, HUB_FAKE_SYS (see hub/hub.py).
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PORT = int(os.environ.get('TURN_PORT', '47811'))
+HUB = os.path.join(ROOT, 'hub', 'hub.py')
+CAP_DEFAULT, CAP_MAX = 10 * 60, 20 * 60
+
+
+def hub_python(windowed=False):
+    exe = 'pythonw.exe' if windowed else 'python.exe'
+    for base in (os.environ.get('HUB_PYTHON_DIR'), os.path.join(os.path.expanduser('~'), 'miniconda3', 'envs', 'hub')):
+        if base and os.path.exists(os.path.join(base, exe)):
+            return os.path.join(base, exe)
+    sys.exit('turn: the conda env "hub" is missing (conda create -n hub -c conda-forge python=3.12 aiohttp psutil '
+             'pywebview)')
+
+
+def start_hub(window=False):
+    flags = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0)
+    cmd = [hub_python(True), HUB] + (['--window'] if window else [])
+    args = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
+                cwd=ROOT)
+    try:
+        subprocess.Popen(cmd, creationflags=flags | getattr(subprocess, 'CREATE_BREAKAWAY_FROM_JOB', 0), **args)
+    except OSError:
+        subprocess.Popen(cmd, creationflags=flags, **args)
+
+
+def connect():
+    """a connection to the hub, starting it (without a window) when it is not up"""
+    for i in range(80):
+        try:
+            return socket.create_connection(('127.0.0.1', PORT), timeout=2)
+        except OSError:
+            if i == 0:
+                start_hub()
+            time.sleep(0.1)
+    sys.exit('turn: the hub does not start (see hub/data/hub.log)')
+
+
+class Lines:
+    """Lines from a socket with a timeout (a makefile() that timed out once cannot be read again).
+    get() gives a line, None when nothing came within the timeout, '' when the connection ended."""
+
+    def __init__(self, sock):
+        self.sock, self.buf = sock, b''
+
+    def get(self):
+        while b'\n' not in self.buf:
+            try:
+                d = self.sock.recv(65536)
+            except (socket.timeout, TimeoutError):
+                return None
+            except OSError:
+                return ''
+            if not d:
+                return ''
+            self.buf += d
+        line, self.buf = self.buf.split(b'\n', 1)
+        return line.decode() + '\n'
+
+
+def ask(msg, timeout=3.0, start=False):
+    """one request to the hub; None when it is not up"""
+    try:
+        s = connect() if start else socket.create_connection(('127.0.0.1', PORT), timeout=2)
+        s.settimeout(timeout)
+        s.sendall((json.dumps(msg) + '\n').encode())
+        f, line, t0 = Lines(s), None, time.time()
+        while line is None and time.time() - t0 < timeout:
+            line = f.get()
+        s.close()
+        return json.loads(line) if line else None
+    except (OSError, ValueError):
+        return None
+
+
+def identity():
+    cwd = os.path.abspath(os.getcwd())                         # (the project: the folder under the repository's root)
+    top = cwd
+    while not os.path.exists(os.path.join(top, '.git')) and os.path.dirname(top) != top:
+        top = os.path.dirname(top)
+    if os.path.exists(os.path.join(top, '.git')) and top != cwd:
+        project = os.path.relpath(cwd, top).split(os.sep)[0]
+    else:
+        project = os.path.basename(cwd)
+    sid = os.environ.get('CLAUDE_CODE_SESSION_ID', '')
+    return (sid or 'cwd:' + project), ('%s/%s' % (project, sid[:8]) if sid else project)
+
+
+def kill_tree(p):
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+    else:
+        p.kill()
+
+
+def needs(est):
+    return '%.1f cores, %.1f GB RAM, %.1f GB VRAM' % (est['cpu'], est['ram'] / 1024, est['vram'] / 1024)
+
+
+def cmd_status():
+    st = ask({'op': 'status'})
+    if st is None:
+        print('no hub is running: everything is free')
+        return 0
+    s = st['sys']
+    print('machine: %.1f of %d cores busy, %.1f of %.0f GB RAM free, %.1f of %.0f GB VRAM used%s' % (
+        s['cpu_used'], s['cores'], s['ram_avail'] / 1024, s['ram_total'] / 1024, s['vram_used'] / 1024,
+        s['vram_total'] / 1024, '; a game is running (the user is playing)' if s['playing'] else ''))
+    if not st['running']:
+        print('running: nobody')
+    for r in st['running']:
+        u = r['use']
+        print('running: %s - %s (%.0f s of %.0f; uses %.1f cores, %.1f GB RAM%s; holds %s)' % (
+            r['label'], r['what'], r['elapsed'], r['cap'], u['cpu'], u['ram'] / 1024,
+            (', %.1f GB VRAM' % (u['vram'] / 1024)) if u.get('vram') is not None else '',
+            ','.join(r['excl']) or 'nothing exclusive'))
+    for i, w in enumerate(st['waiting']):
+        print('  %d. %s - %s (waited %.0f s; used %.0f s in the last 30 min; needs %s%s)%s' % (
+            i + 1, w['label'], w['what'], w['waited'], w['used'], needs(w['est']),
+            (' + ' + ','.join(w['excl'])) if w['excl'] else '', (' - ' + w['why']) if w['why'] else ''))
+    print('sessions seen in the last week: %d' % len(st['sessions']))
+    for k in st['sessions'][:12]:
+        print('  %s%s (heard %.0f min ago; used %.0f s in the last 30 min)' % (
+            k['label'], ' - ' + k['note'] if k['note'] else '', k['ago'] / 60, k['used']))
+    return 0
+
+
+def cmd_hello(argv):
+    agent, label = identity()
+    r = ask({'op': 'hello', 'agent': agent, 'label': label, 'note': ' '.join(argv)}, start=True)
+    print('turn: registered as %s (%s sessions known)' % (label, r['registered'] if r else '?'))
+    return 0
+
+
+def cmd_run(argv):
+    o = {'minutes': CAP_DEFAULT / 60, 'wait': 60.0, 'what': None, 'game': None, 'kind': None, 'excl': None,
+         'cpu': None, 'ram': None, 'vram': None}
+    while argv and argv[0] != '--':
+        k = argv[0][2:] if argv[0].startswith('--') else ''
+        if k in o and len(argv) > 1:
+            o[k] = float(argv[1]) if k in ('minutes', 'wait', 'cpu', 'ram', 'vram') else argv[1]
+            argv = argv[2:]
+        else:
+            sys.exit('turn: unknown option %s (python tools/turn.py with no arguments shows the options)' % argv[0])
+    cmd = argv[1:]
+    if not cmd:
+        sys.exit('turn: no command after --')
+    shell = len(cmd) == 1
+    if os.environ.get('TEARDOWN_TURN'):                       # already inside a turn
+        return subprocess.call(cmd[0] if shell else cmd, shell=shell)
+    agent, label = identity()
+    what = o['what'] or ' '.join(cmd)[:120]
+    excl = None if o['excl'] is None else [e.strip() for e in o['excl'].split(',') if e.strip()]
+    game = o['game']
+    if not game:                                               # (only for the icon in the window)
+        text = (' '.join(cmd) + ' ' + os.getcwd()).lower()
+        game = ('dst' if 'dontstarve' in text or 'dst-mods' in text or 'dst_' in text else
+                'teardown' if excl is None or 'game' in excl else 'other')
+    req = {'op': 'request', 'agent': agent, 'label': label, 'what': what, 'cap': min(o['minutes'] * 60, CAP_MAX),
+           'game': game, 'kind': o['kind'], 'cpu': o['cpu'],
+           'ram': o['ram'] * 1024 if o['ram'] is not None else None,
+           'vram': o['vram'] * 1024 if o['vram'] is not None else None}
+    if excl is not None:
+        req['excl'] = excl
+    t0 = time.time()
+    while True:
+        s = connect()
+        s.settimeout(5)
+        s.sendall((json.dumps(req) + '\n').encode())
+        f = Lines(s)
+        grant = None
+        while grant is None:
+            if time.time() - t0 > o['wait'] * 60:
+                print('turn: not run - no turn within %.0f min' % o['wait'], flush=True)
+                return 2
+            line = f.get()
+            if line is None:
+                continue
+            if not line:
+                break                                          # the hub went away: ask again
+            m = json.loads(line)
+            if m['ev'] == 'refused':
+                print('turn: not run - ' + m['why'], flush=True)
+                return 2
+            if m['ev'] == 'queued':
+                print('turn: waiting, place %d%s' % (m['pos'], ' (%s)' % m['why'] if m['why'] else ''), flush=True)
+            if m['ev'] == 'grant':
+                grant = m
+        if grant:
+            break
+        s.close()
+        time.sleep(1)
+
+    tag, LOCK = None, grant.get('lock')                         # (the hub names the old-style runners' lock file)
+    if LOCK and isinstance(LOCK, str):                         # (a game test: runners outside the hub wait)
+        tag = 'turn %d %s, %s, %s\n' % (grant['ticket'], label, what, time.strftime('%H:%M:%S'))
+        try:
+            open(LOCK, 'w').write(tag)
+        except OSError:
+            pass
+    print('turn: go (%.0f s waited, %.0f min at most)' % (time.time() - t0, grant['cap'] / 60), flush=True)
+    env = dict(os.environ, TEARDOWN_TURN=str(grant['ticket']))
+    p = subprocess.Popen(cmd[0] if shell else cmd, shell=shell, env=env)
+    try:
+        s.sendall((json.dumps({'op': 'pid', 'pid': p.pid}) + '\n').encode())      # (the hub measures this tree)
+    except OSError:
+        pass
+    revoked = threading.Event()
+
+    def listen():
+        while p.poll() is None:
+            line = f.get()
+            if line is None:
+                continue
+            if not line:
+                return                                         # hub gone: the command may finish
+            if json.loads(line).get('ev') == 'revoke':
+                revoked.set()
+                kill_tree(p)
+                return
+
+    threading.Thread(target=listen, daemon=True).start()
+    code = None
+    try:
+        while True:
+            try:
+                code = p.wait(timeout=1)
+                break
+            except subprocess.TimeoutExpired:
+                if revoked.is_set():
+                    kill_tree(p)
+    except KeyboardInterrupt:
+        kill_tree(p)
+        code = 130
+    finally:
+        try:
+            if tag and os.path.exists(LOCK) and open(LOCK).read() == tag:
+                os.remove(LOCK)
+        except OSError:
+            pass
+        try:
+            s.sendall((json.dumps({'op': 'release', 'code': code}) + '\n').encode())
+            s.close()
+        except OSError:
+            pass
+    if revoked.is_set():
+        print('turn: killed - past its %.0f min, or cancelled by the user' % (grant['cap'] / 60), flush=True)
+        return 3
+    return code
+
+
+def main():
+    a = sys.argv[1:]
+    if a[:1] == ['gui']:
+        start_hub(window=True)
+        return 0
+    if a[:1] == ['serve']:
+        return subprocess.call([hub_python(), HUB])
+    if a[:1] == ['status']:
+        return cmd_status()
+    if a[:1] == ['hello']:
+        return cmd_hello(a[1:])
+    if a[:1] == ['run']:
+        return cmd_run(a[1:])
+    print(__doc__)
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

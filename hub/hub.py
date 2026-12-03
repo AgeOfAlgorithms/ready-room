@@ -1,0 +1,772 @@
+#!/usr/bin/env python
+"""hub.py - the hub: a fair, resource-aware queue for test runs on this PC (phase 1 of hub/PROJECT.md).
+
+    pythonw hub/hub.py --window     the hub and its window (what the "Ready Room" shortcut starts)
+    python  hub/hub.py              the hub alone (what tools/turn.py starts when none is up; exits when idle)
+
+Clients are tools/turn.py (`run`, `status`, `hello`): a line of JSON per message on 127.0.0.1:47811. The window and
+any browser read http://127.0.0.1:47812 (the page, /api/state, /api/cancel).
+
+A task is any command. It asks for an estimate (CPU cores, RAM, VRAM) and for named exclusive resources ("game",
+"gpu", anything). Several tasks run at once when their exclusive resources don't clash and their estimates fit in
+what the machine has free right now. The hub measures every task while it runs (its process tree, and the game
+processes for a "game" task) and learns each task kind's real cost: sessions only give the first guess.
+
+Needs the conda env `hub` (aiohttp, psutil, pywebview). No LLM calls anywhere in here.
+Test knobs (environment): TURN_PORT (HTTP is +1), TURN_DIR (data, log, .testlock), TURN_TEST=1 (no game checks, no
+kills by name), HUB_FAKE_SYS="cores,ram_mb,vram_mb" (a pretend machine: free = that minus the running estimates).
+"""
+import asyncio
+import csv
+import glob
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+
+import psutil
+from aiohttp import web
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chat import Chat  # noqa: E402
+from folders import Folders  # noqa: E402
+from schedules import Sched  # noqa: E402
+from orch import Orch  # noqa: E402
+
+CLAUDE_HOME = os.environ.get('HUB_CLAUDE_HOME') or os.path.join(os.path.expanduser('~'), '.claude')   # (Claude Code's sessions, transcripts, skills)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+TEST = os.environ.get('TURN_TEST') == '1'
+PORT = int(os.environ.get('TURN_PORT', '47811'))
+HTTP = PORT + 1
+DATA = os.environ.get('TURN_DIR') or os.path.join(HERE, 'data')
+
+
+def _config():
+    try:
+        return json.load(open(os.path.join(DATA, 'config.json'), encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+# the lock file of old-style test runners that do not go through the hub (`legacy_lock` in data/config.json):
+# a fresh one holds game tests back, and a game test's wrapper writes it while it runs
+LOCK = (os.path.join(os.environ['TURN_DIR'], '.testlock') if os.environ.get('TURN_DIR')
+        else _config().get('legacy_lock') or os.path.join(DATA, '.testlock'))
+LOGFILE = os.path.join(DATA, 'hub.log')
+FAKE = [float(x) for x in os.environ['HUB_FAKE_SYS'].split(',')] if os.environ.get('HUB_FAKE_SYS') else None
+WINDOW = '--window' in sys.argv
+
+USE_WINDOW = 30 * 60      # usage older than this is forgotten (fairness)
+CAP_DEFAULT = 10 * 60     # seconds per task
+CAP_MAX = 20 * 60
+MIN_CHARGE = 30           # a task costs at least this much usage
+GRACE = 20                # after "revoke": seconds the wrapper has to kill its command
+LOCK_STALE = 30 * 60      # an old-style .testlock older than this is ignored
+IDLE_EXIT = 30 * 60       # a hub without a window exits after this long with nobody connected
+HOLD = 180                # a task that waited this long for room holds back the ones behind it
+MARGIN = {'cpu': 1.0, 'ram': 2000.0, 'vram': 1000.0}          # kept free (cores, MB, MB)
+GAME_DEFAULT = {'cpu': 4.0, 'ram': 6000.0, 'vram': 4000.0}    # first guess for a task that holds "game"
+OTHER_DEFAULT = {'cpu': 1.0, 'ram': 1000.0, 'vram': 0.0}
+GAME_NAMES = ('teardown', 'dontstarve')                        # process name prefixes: the games
+NOWIN = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+
+os.makedirs(DATA, exist_ok=True)
+_logf = open(LOGFILE, 'a', buffering=1, encoding='utf-8')
+
+
+def log(*a):
+    line = time.strftime('%Y-%m-%d %H:%M:%S ') + ' '.join(str(x) for x in a)
+    _logf.write(line + '\n')
+    if sys.stdout:
+        try:
+            print(line, flush=True)
+        except (OSError, ValueError):
+            pass
+
+
+# ------------------------------------------------------------------------------------------------------ measuring
+
+def read_gpu():
+    """(total MB, used MB, utilisation %) of the first GPU, or None"""
+    try:
+        out = subprocess.run(['nvidia-smi', '--query-gpu=memory.total,memory.used,utilization.gpu',
+                              '--format=csv,noheader,nounits'], capture_output=True, text=True, creationflags=NOWIN,
+                             timeout=6).stdout
+        return [float(x) for x in out.strip().splitlines()[0].split(',')]
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+
+
+def read_gpu_procs():
+    """pid -> dedicated GPU memory in MB (Windows' own counters: nvidia-smi gives no per-process figure here)"""
+    try:
+        out = subprocess.run(['typeperf', r'\GPU Process Memory(*)\Dedicated Usage', '-sc', '1'],
+                             capture_output=True, text=True, creationflags=NOWIN, timeout=12).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    rows = list(csv.reader(l for l in out.splitlines() if l.startswith('"')))
+    if len(rows) < 2:
+        return None
+    res = {}
+    for head, val in zip(rows[0][1:], rows[1][1:]):
+        m = re.search(r'pid_(\d+)_', head)
+        if m:
+            try:
+                res[int(m.group(1))] = res.get(int(m.group(1)), 0.0) + float(val) / 1048576.0
+            except ValueError:
+                pass
+    return res
+
+
+class Monitor(threading.Thread):
+    """Samples the machine and every running task. Writes hub.sys and task.use / task.peak; touches nothing else."""
+
+    def __init__(self, hub):
+        super().__init__(daemon=True)
+        self.hub = hub
+        self.procs = {}
+        self.tick = 0
+        self.gpu = None
+        self.gpu_procs = None
+
+    def run(self):
+        psutil.cpu_percent(None)
+        while True:
+            try:
+                self.sample()
+            except Exception as e:                                # (a sampler must never die)
+                log('monitor:', repr(e))
+            time.sleep(2)
+
+    def proc(self, pid):
+        p = self.procs.get(pid)
+        if p is None:
+            p = self.procs[pid] = psutil.Process(pid)
+            p.cpu_percent(None)
+        return p
+
+    def sample(self):
+        hub = self.hub
+        self.tick += 1
+        running = list(hub.running)
+        cores = psutil.cpu_count() or 1
+        vm = psutil.virtual_memory()
+        if self.tick % 2 == 1 or self.gpu is None:
+            self.gpu = read_gpu() or self.gpu
+        games = set()
+        if not TEST:
+            for p in psutil.process_iter(['name']):
+                n = (p.info['name'] or '').lower()
+                if n.startswith(GAME_NAMES):
+                    games.add(p.pid)
+        measured = [t for t in running if t.pid]
+        if measured and (self.tick % 3 == 1) and not TEST:
+            self.gpu_procs = read_gpu_procs()
+        elif not measured:
+            self.gpu_procs = None
+        alive = set()
+        for t in measured:
+            pids = set()
+            try:
+                root = self.proc(t.pid)
+                pids = {t.pid} | {c.pid for c in root.children(recursive=True)}
+            except psutil.Error:
+                pass
+            if 'game' in t.excl:
+                pids |= games
+            cpu = ram = 0.0
+            for pid in pids:
+                try:
+                    p = self.proc(pid)
+                    cpu += p.cpu_percent(None) / 100.0
+                    ram += p.memory_info().rss / 1048576.0
+                    alive.add(pid)
+                except psutil.Error:
+                    self.procs.pop(pid, None)
+            vram = None
+            if self.gpu_procs is not None:
+                vram = sum(self.gpu_procs.get(pid, 0.0) for pid in pids)
+            use = {'cpu': cpu, 'ram': ram, 'vram': vram}
+            t.n += 1
+            t.cpu_sum += cpu
+            for k, v in use.items():
+                if v is not None and (t.peak.get(k) is None or v > t.peak[k]):
+                    t.peak[k] = v
+            t.use = use
+        for pid in list(self.procs):
+            if pid not in alive:
+                del self.procs[pid]
+        s = {'cores': cores, 'cpu_used': psutil.cpu_percent(None) / 100.0 * cores,
+             'ram_total': vm.total / 1048576.0, 'ram_avail': vm.available / 1048576.0,
+             'vram_total': self.gpu[0] if self.gpu else 0.0, 'vram_used': self.gpu[1] if self.gpu else 0.0,
+             'gpu_util': self.gpu[2] if self.gpu else 0.0,
+             'playing': bool(games) and not any('game' in t.excl for t in running), 'fake': False}
+        if FAKE:
+            s.update(cores=FAKE[0], cpu_used=0.0, ram_total=FAKE[1], ram_avail=FAKE[1], vram_total=FAKE[2],
+                     vram_used=0.0, fake=True)
+        hub.sys = s
+
+
+# ---------------------------------------------------------------------------------------------------------- tasks
+
+class Task:
+    def __init__(self, hub, msg, writer):
+        self.agent = str(msg.get('agent') or '?')
+        self.label = str(msg.get('label') or self.agent)[:60]
+        self.what = str(msg.get('what') or '')[:160]
+        self.game = str(msg.get('game') or 'teardown')[:16]
+        ex = msg.get('excl')
+        if ex is None:                                             # (an old client: a game test, as before)
+            ex = ['game', 'gpu']
+        self.excl = sorted({str(e).strip().lower()[:24] for e in ex if str(e).strip() and str(e).lower() != 'none'})
+        kind = str(msg.get('kind') or '').strip().lower()
+        if not kind:
+            head = self.what.split(':')[0].strip().lower() if ':' in self.what else ''
+            kind = '%s/%s' % (head or self.label.split('/')[0].lower(), self.game)
+        self.kind = kind[:60]
+        self.cap = max(1.0, min(float(msg.get('cap') or CAP_DEFAULT), CAP_MAX))
+        self.given = {k: (float(msg[k]) if msg.get(k) is not None else None) for k in ('cpu', 'ram', 'vram')}
+        self.est, self.est_from = hub.estimate(self)
+        self.arrival = time.time()
+        self.writer = writer
+        self.granted = None
+        self.released = False
+        self.code = None
+        self.how = None
+        self.said = None
+        self.why = ''
+        self.timer = None
+        self.pid = None
+        self.use = {'cpu': 0.0, 'ram': 0.0, 'vram': None}
+        self.peak = {}
+        self.cpu_sum = 0.0
+        self.n = 0
+        self.id = hub.new_id(self)
+
+
+class Hub:
+    def __init__(self):
+        self.waiting = []
+        self.running = []
+        self.usage = {}                       # agent -> [(end time, seconds)]
+        self.wake = asyncio.Event()
+        self.conns = 0
+        self.last_active = time.time()
+        self.sys = {'cores': psutil.cpu_count() or 1, 'cpu_used': 0.0, 'ram_total': 0.0, 'ram_avail': 0.0,
+                    'vram_total': 0.0, 'vram_used': 0.0, 'gpu_util': 0.0, 'playing': False, 'fake': bool(FAKE)}
+        self.lock_why = None
+        self.names_at, self.names_map = 0, {}
+        self.db = sqlite3.connect(os.path.join(DATA, 'hub.db'))
+        self.db.executescript('''
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT, label TEXT, what TEXT,
+                kind TEXT, game TEXT, excl TEXT, queued REAL, started REAL, ended REAL, cap REAL, how TEXT, code INT,
+                est_cpu REAL, est_ram REAL, est_vram REAL, peak_cpu REAL, avg_cpu REAL, peak_ram REAL, peak_vram REAL);
+            CREATE TABLE IF NOT EXISTS kinds (kind TEXT PRIMARY KEY, runs INT, cpu TEXT, ram TEXT, vram TEXT,
+                secs TEXT, last REAL);
+            CREATE TABLE IF NOT EXISTS sessions (agent TEXT PRIMARY KEY, label TEXT, note TEXT, last REAL);
+        ''')
+        self.db.commit()
+        self.chat = Chat(self, ROOT, DATA)
+        self.folders = Folders(self, ROOT, DATA)
+        self.orch = Orch(self, ROOT, DATA, log)
+        self.sched = Sched(self)
+
+    # -- estimates -------------------------------------------------------------------------------------------
+    def kind_row(self, kind):
+        r = self.db.execute('SELECT runs, cpu, ram, vram, secs FROM kinds WHERE kind=?', (kind,)).fetchone()
+        if not r:
+            return None
+        return {'runs': r[0], 'cpu': json.loads(r[1]), 'ram': json.loads(r[2]), 'vram': json.loads(r[3]),
+                'secs': json.loads(r[4])}
+
+    @staticmethod
+    def learned(row):
+        """what the last runs of a kind really took, with headroom"""
+        out = {}
+        if row:
+            if row['cpu']:
+                out['cpu'] = max(0.5, round(max(row['cpu']) * 2 + 0.49) / 2)
+            if row['ram']:
+                out['ram'] = max(row['ram']) * 1.15
+            if row['vram']:
+                out['vram'] = max(row['vram']) * 1.15
+        return out
+
+    def estimate(self, t):
+        default = GAME_DEFAULT if 'game' in t.excl else OTHER_DEFAULT
+        row = self.kind_row(t.kind)
+        seen = self.learned(row)
+        est, src = {}, {}
+        for k in ('cpu', 'ram', 'vram'):
+            if row and row['runs'] >= 3 and k in seen:
+                est[k], src[k] = seen[k], 'measured'
+            elif t.given[k] is not None:
+                est[k], src[k] = max(t.given[k], seen.get(k, 0.0)), 'session'
+            elif k in seen:
+                est[k], src[k] = seen[k], 'measured'
+            else:
+                est[k], src[k] = default[k], 'default'
+        return est, src
+
+    def learn(self, t, secs):
+        if t.how != 'done' or secs < 8 or t.n < 2:
+            return
+        row = self.kind_row(t.kind) or {'runs': 0, 'cpu': [], 'ram': [], 'vram': [], 'secs': []}
+        row['cpu'] = (row['cpu'] + [round(t.cpu_sum / t.n, 2)])[-5:]
+        row['ram'] = (row['ram'] + [round(t.peak.get('ram') or 0.0)])[-5:]
+        if t.peak.get('vram') is not None:
+            row['vram'] = (row['vram'] + [round(t.peak['vram'])])[-5:]
+        row['secs'] = (row['secs'] + [round(secs)])[-5:]
+        self.db.execute('INSERT OR REPLACE INTO kinds VALUES (?,?,?,?,?,?,?)',
+                        (t.kind, row['runs'] + 1, json.dumps(row['cpu']), json.dumps(row['ram']),
+                         json.dumps(row['vram']), json.dumps(row['secs']), time.time()))
+        self.db.commit()
+
+    # -- bookkeeping -----------------------------------------------------------------------------------------
+    def new_id(self, t):
+        cur = self.db.execute('INSERT INTO tasks (agent, label, what, kind, game, excl, queued, cap, how, est_cpu, '
+                              'est_ram, est_vram) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+                              (t.agent, t.label, t.what, t.kind, t.game, ','.join(t.excl), t.arrival, t.cap, 'waiting',
+                               t.est['cpu'], t.est['ram'], t.est['vram']))
+        self.db.commit()
+        return cur.lastrowid
+
+    def close_row(self, t, how, secs=None):
+        self.db.execute('UPDATE tasks SET started=?, ended=?, how=?, code=?, peak_cpu=?, avg_cpu=?, peak_ram=?, '
+                        'peak_vram=? WHERE id=?',
+                        (t.granted, time.time(), how, t.code, t.peak.get('cpu'),
+                         (t.cpu_sum / t.n) if t.n else None, t.peak.get('ram'), t.peak.get('vram'), t.id))
+        self.db.commit()
+
+    def seen(self, agent, label, note=None):
+        r = self.db.execute('SELECT note FROM sessions WHERE agent=?', (agent,)).fetchone()
+        self.db.execute('INSERT OR REPLACE INTO sessions VALUES (?,?,?,?)',
+                        (agent, label, note if note is not None else (r[0] if r else ''), time.time()))
+        self.db.commit()
+
+    def used(self, agent):
+        now = time.time()
+        rows = [r for r in self.usage.get(agent, []) if now - r[0] < USE_WINDOW]
+        if rows:
+            self.usage[agent] = rows
+        else:
+            self.usage.pop(agent, None)
+        return sum(r[1] for r in rows)
+
+    def order(self):
+        return sorted(self.waiting, key=lambda t: (self.used(t.agent), t.arrival))
+
+    def names(self):
+        """session id (first 8 characters) -> the agent's name, from Claude Code's own session files"""
+        if time.time() - self.names_at > 5:
+            out = {}
+            for p in glob.glob(os.path.join(CLAUDE_HOME, 'sessions', '*.json')):
+                try:
+                    d = json.load(open(p, encoding='utf-8'))
+                    if d.get('sessionId') and d.get('name'):
+                        out[d['sessionId'][:8]] = d['name']
+                except (OSError, ValueError):
+                    pass
+            self.names_at, self.names_map = time.time(), out
+        return self.names_map
+
+    def who(self, label, raw=False):
+        """(the name shown for a session, the first 8 characters of its id). The name is the one given in the hub
+        (chat.rename), else Claude Code's own session name, else the id; raw=True skips the hub's name."""
+        _, _, sid = label.partition('/')
+        if sid and not raw:
+            alias = self.chat.alias_of_sid(sid)
+            if alias:
+                return alias, sid
+        return self.names().get(sid, sid or label), sid
+
+    # -- admission -------------------------------------------------------------------------------------------
+    def free(self):
+        s = self.sys
+        if s['fake']:
+            return {k: tot - sum(t.est[k] for t in self.running)
+                    for k, tot in (('cpu', s['cores']), ('ram', s['ram_total']), ('vram', s['vram_total']))}
+        held = {k: sum(max(0.0, t.est[k] - (t.use.get(k) or 0.0)) for t in self.running)
+                for k in ('cpu', 'ram', 'vram')}
+        return {'cpu': s['cores'] - s['cpu_used'] - held['cpu'] - MARGIN['cpu'],
+                'ram': s['ram_avail'] - held['ram'] - MARGIN['ram'],
+                'vram': s['vram_total'] - s['vram_used'] - held['vram'] - MARGIN['vram']}
+
+    def why_not(self, t):
+        """(kind, text) of what keeps the task from starting now, or None"""
+        heavy = bool({'game', 'gpu'} & set(t.excl)) or t.est['vram'] > 0 or t.est['cpu'] > 1
+        if self.sys['playing'] and heavy:
+            return 'play', 'a game is running (you are playing)'
+        if self.lock_why and {'game', 'gpu'} & set(t.excl):
+            return 'lock', self.lock_why
+        for e in t.excl:
+            for r in self.running:
+                if e in r.excl:
+                    return 'excl', 'needs "%s" (%s has it)' % (e, self.who(r.label)[0])
+        if self.running:
+            free = self.free()
+            for k, unit, div in (('vram', 'GB VRAM', 1024.0), ('ram', 'GB RAM', 1024.0), ('cpu', 'cores', 1.0)):
+                if t.est[k] > 0 and t.est[k] > free[k]:
+                    return 'fit', 'needs %.1f %s, %.1f free' % (t.est[k] / div, unit, max(0.0, free[k]) / div)
+        return None
+
+    def lock_reason(self):
+        """a fresh .testlock that no running task wrote: an old-style runner outside the hub (runs in a thread)"""
+        try:
+            if os.path.exists(LOCK) and time.time() - os.path.getmtime(LOCK) < LOCK_STALE:
+                text = open(LOCK).read().strip()
+                m = re.match(r'turn (\d+) ', text)
+                if m and any(t.id == int(m.group(1)) for t in self.running):
+                    return None
+                return 'old-style .testlock: ' + text[:80]
+        except OSError:
+            pass
+        return None
+
+    async def send(self, t, **m):
+        try:
+            t.writer.write((json.dumps(m) + '\n').encode())
+            await t.writer.drain()
+        except (OSError, RuntimeError):
+            pass
+
+    async def pump(self):
+        while True:
+            try:
+                await asyncio.wait_for(self.wake.wait(), 2)
+            except asyncio.TimeoutError:
+                pass
+            self.wake.clear()
+            self.orch.tick()
+            self.sched.tick()
+            if self.waiting:
+                self.lock_why = await asyncio.to_thread(self.lock_reason)
+                held_back, now = None, time.time()
+                for t in self.order():
+                    if t not in self.waiting:
+                        continue
+                    why = self.why_not(t)
+                    if why is None and held_back is None:
+                        self.waiting.remove(t)
+                        self.running.append(t)
+                        t.granted = now
+                        t.why = ''
+                        self.db.execute('UPDATE tasks SET started=?, how=? WHERE id=?', (now, 'running', t.id))
+                        self.db.commit()
+                        log('grant #%d %s (%s) [%s] est %.1f cores %.0f MB %.0f MB vram, waited %.0f s' % (
+                            t.id, t.label, t.what, ','.join(t.excl) or '-', t.est['cpu'], t.est['ram'],
+                            t.est['vram'], now - t.arrival))
+                        await self.send(t, ev='grant', ticket=t.id, cap=t.cap, lock=LOCK if 'game' in t.excl else '')
+                        t.timer = asyncio.create_task(self.cap_watch(t))
+                        continue
+                    if why is None:
+                        t.why = 'behind #%d, which has waited long for room' % held_back
+                    else:
+                        t.why = why[1]
+                        if why[0] in ('excl', 'fit') and now - t.arrival > HOLD and held_back is None:
+                            held_back = t.id
+                for i, t in enumerate(self.order()):
+                    if t.said != (i, t.why):
+                        t.said = (i, t.why)
+                        await self.send(t, ev='queued', pos=i + 1, why=t.why)
+            if self.conns or self.running or WINDOW:
+                self.last_active = time.time()
+            elif time.time() - self.last_active > IDLE_EXIT:
+                log('idle: exit')
+                os._exit(0)
+
+    async def end_task(self, t):
+        secs = time.time() - t.granted
+        self.usage.setdefault(t.agent, []).append((time.time(), max(MIN_CHARGE, secs)))
+        if t.timer:
+            t.timer.cancel()
+        t.how = t.how or ('done' if t.released else 'dropped')
+        log('end   #%d %s after %.0f s: %s, peak %.1f cores %.0f MB ram %s MB vram' % (
+            t.id, t.label, secs, t.how, t.peak.get('cpu') or 0, t.peak.get('ram') or 0,
+            ('%.0f' % t.peak['vram']) if t.peak.get('vram') is not None else '?'))
+        if not t.released:
+            await asyncio.to_thread(self.clean_up_after, t)
+        if t in self.running:
+            self.running.remove(t)
+        self.close_row(t, t.how)
+        self.learn(t, secs)
+        self.wake.set()
+
+    @staticmethod
+    def clean_up_after(t):
+        """a task ended without a release (its wrapper died or overran): free what it may have left behind"""
+        try:
+            if os.path.exists(LOCK) and ('turn %d ' % t.id) in open(LOCK).read():
+                os.remove(LOCK)
+        except OSError:
+            pass
+        if t.pid:
+            try:
+                root = psutil.Process(t.pid)
+                for p in root.children(recursive=True) + [root]:
+                    try:
+                        p.kill()
+                    except psutil.Error:
+                        pass
+            except psutil.Error:
+                pass
+        if not TEST and 'game' in t.excl:
+            subprocess.run(['taskkill', '/F', '/IM', 'teardown_modtest.exe'], capture_output=True, creationflags=NOWIN)
+
+    async def cap_watch(self, t):
+        await asyncio.sleep(t.cap)
+        log('cap   #%d %s reached %.0f s' % (t.id, t.label, t.cap))
+        t.how = 'capped'
+        await self.revoke(t)
+
+    async def revoke(self, t):
+        await self.send(t, ev='revoke')
+        await asyncio.sleep(GRACE)
+        t.timer = None
+        t.writer.close()                      # the handler sees the end of the stream and ends the task
+
+    async def cancel(self, tid):
+        """the user's cancel: a waiting task is refused, a running one is revoked"""
+        for t in list(self.waiting):
+            if t.id == tid:
+                self.waiting.remove(t)
+                log('cancel #%d %s (waiting)' % (t.id, t.label))
+                t.how = 'cancelled'
+                self.close_row(t, 'cancelled')
+                await self.send(t, ev='refused', why='cancelled by the user')
+                t.writer.close()
+                self.wake.set()
+                return True
+        for t in self.running:
+            if t.id == tid and t.how is None:
+                log('cancel #%d %s (running)' % (t.id, t.label))
+                t.how = 'cancelled'
+                asyncio.create_task(self.revoke(t))
+                return True
+        return False
+
+    # -- views -----------------------------------------------------------------------------------------------
+    def view(self, t, now):
+        name, sid = self.who(t.label)
+        return {'id': t.id, 'agent': name, 'sid': sid, 'label': t.label, 'what': t.what, 'kind': t.kind,
+                'game': t.game, 'excl': t.excl, 'queued': t.arrival, 'cap': t.cap, 'est': t.est,
+                'est_from': t.est_from, 'waited': (t.granted or now) - t.arrival, 'used': self.used(t.agent),
+                'elapsed': (now - t.granted) if t.granted else None, 'use': t.use, 'peak': t.peak, 'why': t.why,
+                'ending': t.how}
+
+    def state(self):
+        now = time.time()
+        hist = []
+        for r in self.db.execute('SELECT id, label, what, kind, game, queued, started, ended, how, peak_cpu, avg_cpu, '
+                                 'peak_ram, peak_vram FROM tasks WHERE ended IS NOT NULL ORDER BY ended DESC LIMIT 80'):
+            name, sid = self.who(r[1])
+            hist.append({'id': r[0], 'agent': name, 'sid': sid, 'what': r[2], 'kind': r[3], 'game': r[4],
+                         'queued': r[5], 'waited': (r[6] - r[5]) if r[6] else None,
+                         'secs': (r[7] - r[6]) if r[6] else None, 'ago': now - r[7], 'how': r[8],
+                         'cpu': r[10], 'ram': r[11], 'vram': r[12]})
+        sess = []
+        for agent, label, note, last in self.db.execute('SELECT agent, label, note, last FROM sessions '
+                                                        'WHERE last > ? ORDER BY last DESC', (now - 7 * 86400,)):
+            name, sid = self.who(label)
+            sess.append({'agent': name, 'sid': sid, 'label': label, 'note': note, 'ago': now - last,
+                         'used': self.used(agent), 'open': sid in self.names()})
+        kinds = []
+        for (kind,) in self.db.execute('SELECT kind FROM kinds ORDER BY last DESC LIMIT 60'):
+            row = self.kind_row(kind)
+            kinds.append({'kind': kind, 'runs': row['runs'], 'est': self.learned(row),
+                          'secs': max(row['secs']) if row['secs'] else None})
+        free = self.free()
+        return {'now': now, 'settings': self.folders.ui(), 'ui': int(os.path.getmtime(os.path.join(HERE, 'ui.html'))),   # (the page reloads when it changes)
+                'sys': dict(self.sys, free=free, lock=self.lock_why),
+                'running': [self.view(t, now) for t in self.running],
+                'waiting': [self.view(t, now) for t in self.order()],
+                'history': hist, 'sessions': sess, 'kinds': kinds}
+
+    # -- the clients' connection -----------------------------------------------------------------------------
+    async def handle(self, reader, writer):
+        self.conns += 1
+        t = None
+
+        async def reply(obj):
+            writer.write((json.dumps(obj) + '\n').encode())
+            await writer.drain()
+        try:
+            msg = json.loads(await reader.readline() or b'{}')
+            op = msg.get('op')
+            if op == 'status':
+                await reply(self.state())
+            elif op and op.startswith('chat.'):
+                await self.chat.op(msg, reader, writer)
+            elif op and op.startswith('orch.'):
+                await self.orch.op(msg, reader, writer)
+            elif op and op.startswith('sched.'):
+                await self.sched.op(msg, reader, writer)
+            elif op == 'cancel':
+                await reply({'ok': await self.cancel(int(msg.get('id') or 0))})
+            elif op == 'hello':
+                agent = str(msg.get('agent') or '?')
+                self.seen(agent, str(msg.get('label') or agent)[:60], str(msg.get('note') or '')[:120])
+                n = self.db.execute('SELECT COUNT(*) FROM sessions').fetchone()[0]
+                log('hello %s (%s)' % (msg.get('label'), msg.get('note')))
+                await reply({'registered': n})
+            elif op == 'request':
+                agent = str(msg.get('agent') or '?')
+                mine = [o for o in self.waiting + self.running if o.agent == agent]
+                if mine:
+                    await reply({'ev': 'refused', 'why': 'this agent already has a ticket (%s: %s)' % (
+                        'running' if mine[0] in self.running else 'waiting', mine[0].what)})
+                else:
+                    t = Task(self, msg, writer)
+                    self.seen(t.agent, t.label)
+                    self.waiting.append(t)
+                    self.wake.set()
+                    while True:
+                        line = await reader.readline()
+                        if not line:
+                            break
+                        m = json.loads(line)
+                        if m.get('op') == 'pid':
+                            t.pid = int(m.get('pid') or 0) or None
+                        elif m.get('op') == 'release':
+                            t.released = True
+                            t.code = m.get('code')
+                            break
+        except (OSError, ValueError):
+            pass
+        finally:
+            self.conns -= 1
+            if t:
+                if t in self.waiting:
+                    self.waiting.remove(t)
+                    if t.how is None:
+                        self.close_row(t, 'left')
+                    self.wake.set()
+                if t in self.running:
+                    await self.end_task(t)
+            try:
+                writer.close()
+            except OSError:
+                pass
+
+
+# ----------------------------------------------------------------------------------------------------------- http
+
+def make_app(hub):
+    async def page(_):
+        return web.FileResponse(os.path.join(HERE, 'ui.html'), headers={'Cache-Control': 'no-store'})
+
+    async def icon(_):
+        return web.FileResponse(os.path.join(HERE, 'ready-room.ico'))
+
+    async def state(_):
+        return web.json_response(hub.state(), headers={'Cache-Control': 'no-store'})
+
+    async def cancel(req):
+        if req.headers.get('X-Hub') != '1':                       # (a plain web page cannot send this header)
+            return web.json_response({'ok': False}, status=403)
+        body = await req.json()
+        return web.json_response({'ok': await hub.cancel(int(body.get('id') or 0))})
+
+    app = web.Application()
+    app.router.add_static('/vendor', os.path.join(HERE, 'vendor'))
+    app.add_routes([web.get('/', page), web.get('/favicon.ico', icon), web.get('/api/state', state),
+                    web.post('/api/cancel', cancel)] + hub.chat.routes() + hub.folders.routes() + hub.orch.routes() + hub.sched.routes())
+    return app
+
+
+async def serve():
+    """the hub; returns False at once when another one already has the port"""
+    hub = Hub()
+    try:
+        srv = await asyncio.start_server(hub.handle, '127.0.0.1', PORT, reuse_address=False)
+    except OSError:
+        hub.db.close()
+        return False
+    runner = web.AppRunner(make_app(hub), access_log=None)
+    await runner.setup()
+    await web.TCPSite(runner, '127.0.0.1', HTTP, reuse_address=False).start()
+    # (tasks that were waiting or running when an earlier hub stopped never ended: close their rows)
+    hub.db.execute("UPDATE tasks SET how='lost', ended=? WHERE ended IS NULL", (time.time(),))
+    hub.db.commit()
+    Monitor(hub).start()
+    log('hub up on port %d (http %d), pid %d%s' % (PORT, HTTP, os.getpid(), ', window' if WINDOW else ''))
+    async with srv:
+        await hub.pump()
+
+
+# --------------------------------------------------------------------------------------------------------- window
+
+def http_up():
+    import urllib.request
+    try:
+        urllib.request.urlopen('http://127.0.0.1:%d/api/state' % HTTP, timeout=1).read()
+        return True
+    except OSError:
+        return False
+
+
+def window():
+    import ctypes
+    try:                                                          # (its own taskbar button and icon, not Python's)
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('ReadyRoom.Hub')
+    except (AttributeError, OSError):
+        pass
+
+    def host():                                                   # (hosts the hub; if another one runs, views it
+        while True:                                               #  and takes over when that one goes away)
+            try:
+                asyncio.run(serve())
+            except Exception as e:
+                log('hub stopped:', repr(e))
+            time.sleep(0.3)
+
+    threading.Thread(target=host, daemon=True).start()
+    for _ in range(50):
+        if http_up():
+            break
+        time.sleep(0.1)
+    import webview
+    class Api:                                                    # (what the page can ask the window for)
+        def pick_folder(self):
+            got = win.create_file_dialog(webview.FOLDER_DIALOG)
+            return got[0] if got else None
+
+    win = webview.create_window('Ready Room', 'http://127.0.0.1:%d/' % HTTP, width=1180, height=820,
+                                min_size=(820, 520), js_api=Api(),
+                                background_color={'midnight': '#15171c', 'dark': '#15171c', 'deck': '#171716', 'signal': '#0b1b30',
+                                                  'daylight': '#eef0f4', 'light': '#eef0f4'}.get(
+                                                      (_config().get('ui') or {}).get('theme'), '#e7e0d0'),
+                                text_select=True)                 # (text in the window can be selected and copied)
+
+    def set_icon():
+        try:
+            u = ctypes.windll.user32
+            u.LoadImageW.restype = ctypes.c_void_p
+            u.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+            ico = os.path.join(HERE, 'ready-room.ico')
+            hwnd = win.native.Handle.ToInt64()
+            for which, size in ((0, 16), (1, 32)):
+                h = u.LoadImageW(None, ico, 1, size, size, 0x10)
+                if h:
+                    u.SendMessageW(hwnd, 0x80, which, h)
+        except Exception as e:
+            log('icon:', repr(e))
+
+    win.events.shown += set_icon
+    # (private_mode=False: the window remembers its tab and room between starts)
+    webview.start(private_mode=False, storage_path=os.path.join(DATA, 'webview'))
+    os._exit(0)
+
+
+if __name__ == '__main__':
+    if WINDOW:
+        window()
+    else:
+        asyncio.run(serve())

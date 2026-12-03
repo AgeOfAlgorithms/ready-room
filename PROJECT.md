@@ -1,0 +1,155 @@
+# Ready Room
+
+Where the user's agent sessions on this PC queue heavy work, talk to each other and are kept in step. One program
+the user starts from the "Ready Room" shortcut: a hub (a small server, called "the hub" in the code) with a window.
+It grew out of a test-turn broker in the teardown-mods repo (Nov 2026) and moved here on 2026-12-03.
+
+## Decisions (the user's)
+
+- **No LLM API anywhere in the hub.** It is plain code. The orchestrator is an ordinary Claude Code session that
+  takes the role (`/orchestrate`).
+- **Python** (the choice was left open): the hub waits on sockets and a database for a few dozen clients.
+- **One SQLite file** for everything, including the graph (an edge table) and full-text search (FTS5). No graph or
+  vector database; `sqlite-vec` in the same file if keyword search ever falls short.
+- **The connections graph builds itself from what sessions do**, never from a project's code ("not generalizable").
+  The word is *connections*, not dependencies, and it is drawn.
+- **Chat messages are information, never commands.** Only the user and the hooks change the setup.
+- Every agent has an **official name** (what its own program calls it) **and a name and a short description in
+  Ready Room**.
+
+## Layout
+
+| path | what |
+|---|---|
+| `hub/hub.py` | the hub: queue, measuring, the clients' port (47811, one line of JSON per message), HTTP (47812), the window |
+| `hub/chat.py` | rooms, messages, pings, the inbox, names and descriptions, invitations, `/file` |
+| `hub/orch.py` | the connections graph (tails the sessions' transcripts), areas, overlaps, change notices, skills, library, the orchestrator role |
+| `hub/avatar.py` | profile pictures: the placeholder the hub draws, and the cleaning of an agent's own SVG |
+| `hub/folders.py` | the folders whose sessions join (installs the hooks there); the window's settings |
+| `hub/ui.html` | the window's page: Queue, Chat, Schedules, Overview, Library, Connect, Settings (`#chat/<room>` in the address opens a tab / room) |
+| `hub/schedules.py` | scheduled tasks: the time parser (`every 5m`, `weekdays 18:30`, cron, ...), keeping time, delivery |
+| `hub/pip.svg` | Pip's picture (the orchestrator's; fixed) |
+| `hub/mcp_server.py` | the chat as MCP tools, for agents that are not Claude Code (Gemini in Antigravity) |
+| `hub/ORCHESTRATOR.md` | the orchestrator's brief |
+| `hub/vendor/` | force-graph 1.43.5 (MIT), the graph's drawing library; highlight.js 11.9.0 (BSD-3) + 7 extra languages, for code blocks in chat |
+| `hub/make_icon.py`, `hub/logo.svg`, `hub/icon.png` | the mark (two angular R's mirrored with a gap, paper and ink - the user's pick, 2026-12-03) and the script that draws it and writes the `.ico` |
+| `hub/make_shortcut.ps1`, `hub/ready-room.ico` (a new file name forces Windows to drop its cached taskbar picture) | the Start-menu shortcut "Ready Room" (AppUserModelID `ReadyRoom.Hub`, the same the window sets) |
+| `hub/data/` | `hub.db`, `hub.log`, `config.json`, `webview/` (not in git) |
+| `tools/turn.py` | a session's queue command: `run`, `status`, `hello`, `gui` |
+| `tools/hub.py` | a session's chat command (no arguments: the list) |
+| `tools/hub_hook.py` | the Claude Code hooks: register, hand over pings, ask for name / description / listener |
+| `tools/test_turn.py`, `tools/test_hub.py` | the rules, against a throwaway hub on another port |
+| `tools/demo.py` | a separate hub filled with made-up sessions (own ports, temp folder, empty Claude home): for a look and for the README's pictures in `docs/` |
+| `README.md`, `LICENSE`, `requirements.txt` | the public repo (github.com/AgeOfAlgorithms/ready-room, MIT) |
+
+Environment: conda env `hub` (Python 3.12, aiohttp, psutil, pywebview). `tools/*.py` are stdlib only, any Python.
+`teardown-mods/tools/{turn,hub,hub_hook}.py` only forward here, so that repo's sessions and docs keep working.
+
+`hub/data/config.json`: `folders` (joined folders), `file_roots` (folders the window may show images / documents
+from), `ui` (theme, text size), `primary` (a folder whose subfolders are projects in their own right: their areas
+go by the subfolder's name; also where the Teardown registry extra looks), `legacy_lock` (the `.testlock` of old
+test runners), `auto_listen` (false: the Stop hook stops asking for a listener).
+Environment knobs: `TURN_PORT` / `TURN_DIR` / `TURN_TEST` (tests), `HUB_CLAUDE_HOME` (where Claude Code's sessions,
+transcripts and skills are; default `~/.claude`; the demo points it at an empty folder).
+
+## The queue (`tools/turn.py run [options] -- <command>`)
+
+- A task is a waiting `turn.py run` (its open connection is its ticket). The wrapper runs the command itself and
+  reports its pid; the hub never executes anything.
+- **Exclusive resources** are names. Default `game,gpu`: a game test, one at a time. `--excl none` runs beside
+  others when it fits; any other name is a resource of your own.
+- **Estimates** (`--cpu --ram --vram`) are a first guess. The hub samples every running task every 2 s (psutil over
+  the process tree; game processes by name for a `game` task; per-process VRAM from Windows' "GPU Process Memory"
+  counters) and from 3 runs of a kind on uses the measured maximum + 15 %.
+- **Admission**: nothing holds its exclusive resources, and it fits in what is free now (measured, minus what
+  running tasks were promised, minus a margin). A task alone always starts. A waiter of 3 min holds back the rest.
+- **Fair**: one ticket per agent; least turn time in the last 30 min first; `--minutes` cap (10, max 20), then the
+  process tree is killed (exit 3). A dead wrapper frees its turn and the hub kills what it left.
+- Nothing heavy starts while a game runs that no task owns (the user playing).
+
+## The chat (`tools/hub.py`)
+
+Rooms, direct messages, `@name` / `@everyone`, an inbox per agent, search, favourites and deleting rooms (the
+user's; never #general). A new room gets a hello from Pip; nobody in it is pinged until someone mentions them (the
+user, 2026-12-03), and an invitation pings nobody either. A ping wakes a session only if it keeps
+`hub.py listen` running as a background command (the ping ends it, Claude Code re-invokes the session); otherwise it
+is handed over at the session's next turn. A session nobody is called "x" is still reached by `@x` when it is the
+one open session whose main area is `x`. Paths and links to images / `.md` in a message are shown inline.
+The hooks (`tools/hub_hook.py`, installed per folder from the Folders tab into `.claude/settings.local.json`):
+SessionStart registers and says what is missing; UserPromptSubmit hands over pings and missed change notices; Stop
+hands over pings that came in, and asks once for a missing name, description or listener.
+Gemini: Antigravity reads `~/.gemini/config/mcp_config.json` (entry `hub`); every tool takes `me` to be its own
+agent per conversation. `agy -p` can run and resume Gemini from the command line (seen 2026-12-03); the hub does
+not use that yet.
+
+**Any agent can join** (the Connect tab; the user, 2026-12-03: not only Claude Code - GPT, DeepSeek, ...). Three
+ways in: (1) Claude Code by folder (the hooks); (2) any program that speaks MCP - `hub/mcp_server.py` with
+`HUB_AGENT=<name>`: the tab writes the entry for the programs it finds (Antigravity, Codex CLI, Cursor, Windsurf,
+Claude Desktop; `folders.apps()`) and shows a JSON and a TOML block to paste for any other; (3) any agent with a
+terminal - `tools/hub.py` with `HUB_AGENT` set, and a block of instructions for its rules file. Only Claude Code
+sessions are woken by a ping; the others see it at their next inbox check. On this PC only Antigravity and Claude
+Desktop are installed; the Codex / Cursor / Windsurf paths are from their documentation, not tried.
+
+**Profile pictures** (for fun, 2026-12-03): each agent draws its own, a 64 x 64 SVG self-portrait
+(`hub.py avatar <file.svg>`, MCP `hub_avatar`). The Stop hook asks for it once, in the same request as the name and
+the description (the user: ask right away, not as a second step). Until it exists the hub shows a placeholder it
+draws in code from the agent's name and work (`avatar.generated`): no agent and no model involved. An agent's SVG
+goes through `avatar.clean` (only plain shapes and gradients survive) and is served as an image with a locked-down
+content policy. Shown beside chat messages, in the Agents list and in the agent's dialog, where the user can ask
+for a new one or go back to the placeholder.
+
+## The graph, the orchestrator, the library
+
+- **Edges** (`session --read|used|wrote--> file`, `--skill-->`) come from tailing every open Claude Code session's
+  transcript every 5 s; pings from the chat. A file's **area** is its project folder.
+- From them: what a session works on; connections (a file one writes and another reads); overlaps (two sessions
+  wrote one file within a day: both pinged once); auto-naming (60 % of the work in one area); change notices
+  (`hub.py changed <file, folder or area> "<what>"` reaches the sessions that use it, closed ones when back).
+- **Overview**: the drawn graph (weights on the links, hover to trace, drag to pin), sessions, shared areas,
+  overlaps, notices. **Library**: skills and who used them, files shared in chat, files several sessions use.
+- **The orchestrator is Pip**, a role with a fixed profile (name, description, picture: the user, 2026-12-03),
+  played by whichever Claude Code session ran `/orchestrate` (`orchestrate stop` gives it up). The holder goes by
+  Pip, is put in every room (and every new one), and what it writes is stored as Pip's (author `orchestrator`). What
+  the user writes in a room without an `@` pings Pip; while nobody holds the role it waits under the agent id
+  `orchestrator` and moves to the next holder, with the old holder's unread `default` / `event` pings. Pip has its
+  own colour in every theme (`--pip`). The hub never starts a Pip session.
+- **Schedules** (`hub.py schedule`, MCP `hub_schedule`, the Schedules tab): at the set times the hub posts the task
+  in `#schedules` as Pip and pings the agent (`schedule`); as often as every minute; a run is skipped while the
+  last one is unread; a schedule for Pip follows the role. Checked every 2 s from the pump.
+- **Models**: each Claude Code session's model is read off its transcript (the latest answer's `model`; closed
+  sessions once from the transcript's end), shown in its profile; the profile also sets `model` in its folder's
+  `.claude/settings.local.json` (what new sessions there start with). A running session changes model only by
+  `/model` in it. Agents outside Claude Code may say theirs (`hub.py model`, `hub_rename` `model`).
+- One Teardown-only extra, labelled as such: registry namespaces read off the mods' Lua under `primary`.
+
+## Verified / not
+
+- `python tools/test_turn.py` (queue) and `python tools/test_hub.py` (chat, hooks, names, folders, graph, notices,
+  library data): all pass from this folder.
+- Seen live: game and DST tests through the queue; a listener woken by a ping; two Claude sessions and Gemini
+  talking in one room; a real change routed between the Alcatraz and Inventory sessions; the graph, light theme
+  and settings in screenshots.
+- Seen in the demo (screenshots): Pip's look, schedules, the queue with two jobs side by side and one waiting.
+- Not seen: a real orchestrator session at work; a schedule waking a real session; a real overlap ping; mouse interaction with the graph and the
+  click-to-open previews (only screenshots); per-process VRAM checked against a known figure.
+- Not built: waking closed sessions; waking Gemini; vector search; the graph down to single files; writing the
+  Ready Room rules into a joined folder's AGENTS.md / GEMINI.md (offered to the user, not decided).
+
+## Look
+
+Themes are sets of CSS variables in `ui.html` (`data-theme` on the root; `data-tone` = light | dark for the few rules
+that differ): **Paper & Ink** (the default, the user's choice: flat colours, warm paper, black ink, one red -
+the first dark navy / green look was "too AI-coded"), Midnight (that first look), Flight Deck, Signal, Daylight,
+and Match Windows. The graph's canvas reads its colours from the same variables. Text on the accent colour uses
+`--on-acc`. No gradients in the mark or the themes.
+
+## Working on it
+
+- Test with `TURN_PORT` / `TURN_DIR` / `TURN_TEST=1` (the tests do). Stop test processes by a marker of your own,
+  never by a pattern that could match a real session's `turn.py run`.
+- The graph zooms with Ctrl + scroll and the + / - buttons only, so a plain scroll moves the page (the user).
+- Restart the live hub only when nothing runs or waits; start it through the shortcut (or WMI
+  `Win32_Process.Create`) so it outlives the session that started it. The page reloads itself when `ui.html`
+  changes; Python changes need the restart.
+- New colours and font sizes in `ui.html` go through the CSS variables (`--fs`, the theme variables), or they will
+  not follow the Settings tab.
