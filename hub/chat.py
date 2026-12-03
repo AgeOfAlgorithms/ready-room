@@ -18,7 +18,8 @@ MENTION = re.compile(r'(?<![\w/\\.])@([A-Za-z0-9][A-Za-z0-9_.\-]*)')
 FILE_EXT = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
             '.webp': 'image/webp', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
             '.log': 'text/plain; charset=utf-8'}
-BOSS_NAME = 'Pip'
+BOSS_NAME = 'Ami'                     # (after Cher Ami, the WWI carrier pigeon that got the message through)
+OLD_BOSS_NAMES = ('Pip',)
 BOSS_ABOUT = ('Ready Room\'s organiser: in every room, gets what you write without an @, opens rooms, sets schedules and '
               'keeps the sessions in step.')
 BOSS = 'orchestrator'                 # (where things for the orchestrator wait while nobody holds the role)
@@ -61,6 +62,9 @@ class Chat:
                 self.db.execute('ALTER TABLE agents ADD COLUMN ' + col)
             except Exception:
                 pass
+        for old in OLD_BOSS_NAMES:                     # (the role's earlier names: what was stored under them)
+            self.db.execute('UPDATE agents SET alias=? WHERE alias=?', (BOSS_NAME, old))
+        self.db.execute('UPDATE messages SET name=? WHERE author=? AND name!=?', (BOSS_NAME, BOSS, BOSS_NAME))
         self.db.execute("INSERT OR IGNORE INTO agents (agent, handle, kind, last) VALUES ('user', 'user', 'user', ?)",
                         (time.time(),))
         if not self.db.execute("SELECT 1 FROM rooms WHERE name='general'").fetchone():
@@ -100,8 +104,8 @@ class Chat:
         r = self.db.execute('SELECT COALESCE(alias, handle) FROM agents WHERE agent=?', (agent,)).fetchone()
         return r[0] if r else agent[:8]
 
-    # The orchestrator is a role with a fixed profile: Pip, its description and its picture (hub/pip.svg) do not
-    # change, so everyone gets to know it. Whichever session claims the role goes by Pip, sits in every room and gets
+    # The orchestrator is a role with a fixed profile: Ami, its description and its picture (hub/ami.svg) do not
+    # change, so everyone gets to know it. Whichever session claims the role goes by Ami, sits in every room and gets
     # what the user writes without pinging anyone. While nobody holds it, what is sent to it waits under BOSS and goes
     # to the next session that claims it.
     def boss_name(self):
@@ -192,7 +196,7 @@ class Chat:
     def picture(self, agent):
         """(svg, drawn by the agent itself?) - its own drawing, else the one the hub generates from what it does"""
         if agent in ('system', BOSS):
-            name = 'logo.svg' if agent == 'system' else 'pip.svg'
+            name = 'logo.svg' if agent == 'system' else 'ami.svg'
             return open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), encoding='utf-8').read(), False
         r = self.db.execute('SELECT avatar, kind FROM agents WHERE agent=?', (agent,)).fetchone()
         if r and r[0]:
@@ -297,7 +301,7 @@ class Chat:
         return rid, unknown
 
     def say_as_pip(self, room_id, text):
-        """the hub speaking for Pip (greetings, scheduled tasks): shown as Pip's, pings nobody by itself"""
+        """the hub speaking for Ami (greetings, scheduled tasks): shown as Ami's, pings nobody by itself"""
         mid = self.db.execute('INSERT INTO messages (room, author, name, kind, text, ts) VALUES (?,?,?,?,?,?)',
                               (room_id, BOSS, self.boss_name(), 'agent', str(text)[:MAX_TEXT], time.time())).lastrowid
         self.db.execute('INSERT INTO msg_fts (rowid, text) VALUES (?,?)', (mid, str(text)[:MAX_TEXT]))
@@ -328,7 +332,7 @@ class Chat:
         return {'ok': True, 'invited': [self.handle(a) for a in added], 'unknown': unknown}
 
     def kick_key(self, agent):
-        """the id a removal is kept under: Pip's follows the role, not the session playing it"""
+        """the id a removal is kept under: Ami's follows the role, not the session playing it"""
         return BOSS if agent != BOSS and agent == self.boss() else agent
 
     def is_kicked(self, room_id, agent):

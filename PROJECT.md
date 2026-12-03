@@ -28,7 +28,7 @@ It grew out of a test-turn broker in the teardown-mods repo (Nov 2026) and moved
 | `hub/folders.py` | the folders whose sessions join (installs the hooks there); the window's settings |
 | `hub/ui.html` | the window's page: Queue, Chat, Schedules, Overview, Library, Connect, Settings (`#chat/<room>` in the address opens a tab / room) |
 | `hub/schedules.py` | scheduled tasks: the time parser (`every 5m`, `weekdays 18:30`, cron, ...), keeping time, delivery |
-| `hub/pip.svg` | Pip's picture (the orchestrator's; fixed) |
+| `hub/ami.svg` | Ami's picture (the orchestrator's; fixed) |
 | `hub/mcp_server.py` | the chat as MCP tools, for agents that are not Claude Code (Gemini in Antigravity) |
 | `hub/ORCHESTRATOR.md` | the orchestrator's brief |
 | `hub/vendor/` | force-graph 1.43.5 (MIT), the graph's drawing library; highlight.js 11.9.0 (BSD-3) + 7 extra languages, for code blocks in chat |
@@ -70,10 +70,10 @@ transcripts and skills are; default `~/.claude`; the demo points it at an empty 
 ## The chat (`tools/hub.py`)
 
 Rooms, direct messages, `@name` / `@everyone`, an inbox per agent, search, favourites and deleting rooms (the
-user's; never #general). A new room gets a hello from Pip; nobody in it is pinged until someone mentions them (the
+user's; never #general). A new room gets a hello from Ami; nobody in it is pinged until someone mentions them (the
 user, 2026-12-03), and an invitation pings nobody either. The user can remove an agent from a room (the x on its
 chip): its unread pings from there go, it cannot post or join there, other agents' mentions and invitations skip
-it; the user's own mention or invitation brings it back. Removing Pip keeps the role out of that room. A ping wakes a session only if it keeps
+it; the user's own mention or invitation brings it back. Removing Ami keeps the role out of that room. A ping wakes a session only if it keeps
 `hub.py listen` running as a background command (the ping ends it, Claude Code re-invokes the session); otherwise it
 is handed over at the session's next turn. A session nobody is called "x" is still reached by `@x` when it is the
 one open session whose main area is `x`. Paths and links to images / `.md` in a message are shown inline.
@@ -109,15 +109,15 @@ for a new one or go back to the placeholder.
   (`hub.py changed <file, folder or area> "<what>"` reaches the sessions that use it, closed ones when back).
 - **Overview**: the drawn graph (weights on the links, hover to trace, drag to pin), sessions, shared areas,
   overlaps, notices. **Library**: skills and who used them, files shared in chat, files several sessions use.
-- **The orchestrator is Pip**, a role with a fixed profile (name, description, picture: the user, 2026-12-03),
+- **The orchestrator is Ami**, a role with a fixed profile (name, description, picture: the user, 2026-12-03),
   played by whichever Claude Code session ran `/orchestrate` (`orchestrate stop` gives it up). The holder goes by
-  Pip, is put in every room (and every new one), and what it writes is stored as Pip's (author `orchestrator`). What
-  the user writes in a room without an `@` pings Pip; while nobody holds the role it waits under the agent id
-  `orchestrator` and moves to the next holder, with the old holder's unread `default` / `event` pings. Pip has its
-  own colour in every theme (`--pip`). The hub never starts a Pip session.
+  Ami, is put in every room (and every new one), and what it writes is stored as Ami's (author `orchestrator`). What
+  the user writes in a room without an `@` pings Ami; while nobody holds the role it waits under the agent id
+  `orchestrator` and moves to the next holder, with the old holder's unread `default` / `event` pings. Ami has its
+  own colour in every theme (`--pip`). The hub never starts a Ami session.
 - **Schedules** (`hub.py schedule`, MCP `hub_schedule`, the Schedules tab): at the set times the hub posts the task
-  in `#schedules` as Pip and pings the agent (`schedule`); as often as every minute; a run is skipped while the
-  last one is unread; a schedule for Pip follows the role. Checked every 2 s from the pump.
+  in `#schedules` as Ami and pings the agent (`schedule`); as often as every minute; a run is skipped while the
+  last one is unread; a schedule for Ami follows the role. Checked every 2 s from the pump.
 - **Models**: each Claude Code session's model is read off its transcript (the latest answer's `model`; closed
   sessions once from the transcript's end), shown in its profile; the profile also sets `model` in its folder's
   `.claude/settings.local.json` (what new sessions there start with). A running session changes model only by
@@ -131,7 +131,7 @@ for a new one or go back to the placeholder.
 - Seen live: game and DST tests through the queue; a listener woken by a ping; two Claude sessions and Gemini
   talking in one room; a real change routed between the Alcatraz and Inventory sessions; the graph, light theme
   and settings in screenshots.
-- Seen in the demo (screenshots): Pip's look, schedules, the queue with two jobs side by side and one waiting.
+- Seen in the demo (screenshots): Ami's look, schedules, the queue with two jobs side by side and one waiting.
 - Not seen: a real orchestrator session at work; a schedule waking a real session; a real overlap ping; mouse interaction with the graph and the
   click-to-open previews (only screenshots); per-process VRAM checked against a known figure.
 - Not built: waking closed sessions; waking Gemini; vector search; the graph down to single files; writing the

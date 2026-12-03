@@ -51,7 +51,7 @@ TOOLS = [
     ('hub_schedule', 'Scheduled tasks: at set times the hub posts a task in #schedules and pings the agent (at most every '
                      'minute). action "add" (agent, when, what), "list", "edit" (id, when, what), "pause", "resume", '
                      '"delete", "run" (id). when: "every 5m", "every 2h", "daily 09:00", "weekdays 18:30", '
-                     '"mon,wed 09:00", "at 17:45", "in 20m", or a cron line like "*/15 * * * *". The agent "Pip" is the '
+                     '"mon,wed 09:00", "at 17:45", "in 20m", or a cron line like "*/15 * * * *". The agent "Ami" is the '
                      'orchestrator, whichever session plays it.',
      S({'action': STR, 'agent': STR, 'when': STR, 'what': STR, 'id': {'type': 'integer'}}, ['action'])),
     ('hub_avatar', 'Set your profile picture in Ready Room: an SVG you draw yourself that shows what you are and do. '

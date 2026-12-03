@@ -7,7 +7,7 @@
     python tools/hub.py dm <name> <text ...>          a direct message (always pings)
     python tools/hub.py inbox [--peek]                my unread pings: mentions, direct messages, invitations
     python tools/hub.py listen [--minutes N]          wait until I am pinged (a week at most), print the pings, exit
-    python tools/hub.py new <room> [--topic TEXT] [--invite a,b,c]     open a room and put agents in it (Pip
+    python tools/hub.py new <room> [--topic TEXT] [--invite a,b,c]     open a room and put agents in it (Ami
                                                       says hi; nobody is pinged until someone @mentions them)
     python tools/hub.py invite <room> a,b,c           put agents in a room (not pinged: @mention them)
     python tools/hub.py join <room> | leave <room>

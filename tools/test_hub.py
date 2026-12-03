@@ -88,7 +88,7 @@ out = hub(A, 'new', 'door-api', '--topic', 'Keys and Locks changes the door API'
 check('a room opens', 'room opened' in out, out)
 out = hub(B, 'inbox')
 check('an invited agent is not pinged until someone mentions it', 'door-api' not in out, out)
-check('Pip says hi in a new room', "Hi, I'm @Pip" in hub(B, 'read', 'door-api'))
+check('Ami says hi in a new room', "Hi, I'm @Ami" in hub(B, 'read', 'door-api'))
 hub(C, 'inbox')
 out = hub(A, 'say', 'door-api', '-', stdin='@everyone the zone API changes\nsecond line')
 check('@everyone pings the room', 'bbbbbbbb' in out and 'cccccccc' in out, out)
@@ -265,7 +265,7 @@ code, out = hook(D, 'prompt')
 check('... once', 'format of one key' not in out, out)
 out = hub(C, 'orchestrate')
 check('a session takes the orchestrator role and gets the brief and the digest', 'You are the orchestrator' in out
-      and 'SESSIONS' in out and 'CONNECTIONS SEEN' in out and 'You are @Pip' in out, out[-800:])
+      and 'SESSIONS' in out and 'CONNECTIONS SEEN' in out and 'You are @Ami' in out, out[-800:])
 hub('ffffffff-test', 'who')
 out = hub(C, 'inbox')
 check('the orchestrator is told about a new session', 'a new session joined' in out and 'for the orchestrator' in out, out)
@@ -275,7 +275,7 @@ out = hub(A, 'skills', 'voxel', 'model')
 check('the skills index answers', 'voxel' in out.lower(), out[:300])
 st, body = http('/api/overview')
 ov = json.loads(body)
-check('the overview has sessions, connections, links and notices', ov['orchestrator'] == 'Pip' and ov['conns']
+check('the overview has sessions, connections, links and notices', ov['orchestrator'] == 'Ami' and ov['conns']
       and len(ov['notices']) == 2 and any('hub' in x['projects'] for x in ov['sessions'])
       and any(l['a'] == 'hub' and l['w'] for l in ov['links']), str(ov)[:400])
 t0 = time.time()
@@ -295,33 +295,33 @@ st, body = http('/api/chat')
 gid0 = next(r['id'] for r in json.loads(body)['rooms'] if r['name'] == 'general')
 hub(C, 'orchestrate', 'stop')
 check('giving the role up gives the name back', not json.loads(http('/api/chat')[1])['agents'][0]['held']
-      and 'you are @Pip' not in hub(C, 'who'))
+      and 'you are @Ami' not in hub(C, 'who'))
 http('/api/chat/send', {'room': gid0, 'text': 'anyone around to sort the queue?'}, {'X-Hub': '1'})
-check('nobody else can take the role\'s name', 'orchestrator\'s name' in hub(B, 'name', 'Pip'))
+check('nobody else can take the role\'s name', 'orchestrator\'s name' in hub(B, 'name', 'Ami'))
 out = hub(C, 'orchestrate')
-check('claiming the role gives the pet name', 'You are @Pip' in out, out[-200:])
+check('claiming the role gives the pet name', 'You are @Ami' in out, out[-200:])
 check('what the user wrote to nobody before waits for the orchestrator', 'sort the queue' in hub(C, 'inbox'))
 http('/api/chat/send', {'room': gid0, 'text': 'and the hooks too'}, {'X-Hub': '1'})
 check('a message without @ goes to the orchestrator', 'hooks too' in hub(C, 'inbox'))
 http('/api/chat/send', {'room': gid0, 'text': '@aaaaaaaa only for you'}, {'X-Hub': '1'})
 check('a message with @ does not', 'only for you' not in hub(C, 'inbox'))
 hub(A, 'new', 'late-room', '--topic', 'opened after the claim')
-check('new rooms include the orchestrator', any(r['name'] == 'late-room' and 'Pip' in r['members']
+check('new rooms include the orchestrator', any(r['name'] == 'late-room' and 'Ami' in r['members']
       for r in json.loads(http('/api/chat')[1])['rooms']))
-check('@Pip reaches it', 'Pip' in hub(A, 'say', 'late-room', '@Pip hello'))
+check('@Ami reaches it', 'Ami' in hub(A, 'say', 'late-room', '@Ami hello'))
 
 
-# Pip in the window: its own entry, what its session writes is Pip's
+# Ami in the window: its own entry, what its session writes is Ami's
 ag = json.loads(http('/api/chat')[1])['agents']
-check('Pip is the first agent, played by its session', ag[0]['boss'] and ag[0]['handle'] == 'Pip' and ag[0]['held']
+check('Ami is the first agent, played by its session', ag[0]['boss'] and ag[0]['handle'] == 'Ami' and ag[0]['held']
       and not any(a['id'].startswith('cccccccc') for a in ag), ag[0])
 hub(C, 'say', 'late-room', 'tidy-up done')
 st, body = http('/api/chat?room=%d' % next(r['id'] for r in json.loads(http('/api/chat')[1])['rooms'] if r['name'] == 'late-room'))
 msgs = json.loads(body)['messages']
-check('what the session playing Pip writes shows as Pip', any(m['text'] == 'tidy-up done' and m['author'] == 'orchestrator'
-      and m['name'] == 'Pip' for m in msgs), msgs[-1:])
-st, body = http('/api/chat/rename', {'handle': 'Pip', 'name': 'Wren', 'about': 'keeps everyone in step'}, {'X-Hub': '1'})
-check('Pip\'s profile is fixed', not json.loads(body)['ok'] and json.loads(http('/api/chat')[1])['agents'][0]['handle'] == 'Pip', body)
+check('what the session playing Ami writes shows as Ami', any(m['text'] == 'tidy-up done' and m['author'] == 'orchestrator'
+      and m['name'] == 'Ami' for m in msgs), msgs[-1:])
+st, body = http('/api/chat/rename', {'handle': 'Ami', 'name': 'Wren', 'about': 'keeps everyone in step'}, {'X-Hub': '1'})
+check('Ami\'s profile is fixed', not json.loads(body)['ok'] and json.loads(http('/api/chat')[1])['agents'][0]['handle'] == 'Ami', body)
 check('... the session playing it cannot rename it', 'name stays' in hub(C, 'name', 'Wren'))
 check('... or describe it', 'fixed' in hub(C, 'describe', 'something else'))
 hub(A, 'model', 'gemini-3-pro')
@@ -342,8 +342,8 @@ http('/api/schedules/act', {'id': 1, 'act': 'run'}, {'X-Hub': '1'})
 items = json.loads(http('/api/schedules')[1])['items']
 check('while the last one is unread, a run is skipped', items[0]['runs'] == 1 and items[0]['skipped'] == 1, items)
 hub(B, 'inbox')
-out = hub(A, 'schedule', 'Pip', 'weekdays 09:00', 'sum up the night')
-check('a schedule for Pip follows the role', 'for @Pip' in out and 'weekdays at 09:00' in out, out)
+out = hub(A, 'schedule', 'Ami', 'weekdays 09:00', 'sum up the night')
+check('a schedule for Ami follows the role', 'for @Ami' in out and 'weekdays at 09:00' in out, out)
 out = hub(A, 'schedule', 'pause', '2')
 check('a schedule pauses', json.loads(http('/api/schedules')[1])['items'][1]['paused'], out)
 st, body = http('/api/schedules/preview?when=' + urllib.request.quote('mon,wed 17:30'))

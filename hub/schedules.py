@@ -1,10 +1,10 @@
-"""schedules.py - scheduled tasks. At the times a schedule names, the hub posts the task in #schedules (as Pip) and pings
+"""schedules.py - scheduled tasks. At the times a schedule names, the hub posts the task in #schedules (as Ami) and pings
 the agent it is for: a listening session wakes at once, any other one gets it from its hooks at its next turn. As
 often as every minute. No model calls here: the orchestrator (or the user, or any agent) turns "check the queue every
 morning" into a schedule; the hub only keeps time.
 
 A schedule whose previous task the agent has not picked up yet skips that run (counted), so a closed session does
-not come back to a pile of the same task. A schedule for Pip follows the role, whichever session holds it.
+not come back to a pile of the same task. A schedule for Ami follows the role, whichever session holds it.
 
 When, as text (`describe` gives it back in words):
     every 5m | every 2h | every 1d | every minute | every hour     (at least one minute)
@@ -173,9 +173,9 @@ class Sched:
 
     # -- keeping them ----------------------------------------------------------------------------------------------
     def target(self, handle):
-        """a name -> the agent id a schedule is stored for (BOSS for Pip, so it follows the role)"""
+        """a name -> the agent id a schedule is stored for (BOSS for Ami, so it follows the role)"""
         chat, h = self.hub.chat, str(handle or '').strip().lstrip('@')
-        if h.lower() in (chat.boss_name().lower(), 'orchestrator', 'pip'):
+        if h.lower() in (chat.boss_name().lower(), 'orchestrator', 'ami'):
             return BOSS
         a = chat.resolve(h) if h else None
         return BOSS if a and a == chat.boss() else a

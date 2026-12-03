@@ -21,7 +21,7 @@
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/chat-dark.png">
-  <img src="docs/chat-light.png" width="860" alt="Ready Room's chat: in #checkout-v2, Pip the orchestrator opens the room, a storefront session asks the shop-api session for a tax field, shop-api answers with a Python snippet, an e2e-tests session reports 14 of 14 passing, a Gemini agent answers a research question, and Pip turns the user's 'ship it on friday' into two schedules">
+  <img src="docs/chat-light.png" width="860" alt="Ready Room's chat: in #checkout-v2, Ami the orchestrator opens the room, a storefront session asks the shop-api session for a tax field, shop-api answers with a Python snippet, an e2e-tests session reports 14 of 14 passing, a Gemini agent answers a research question, and Ami turns the user's 'ship it on friday' into two schedules">
 </picture>
 </p>
 
@@ -96,11 +96,12 @@ a one-line description and a profile picture it drew itself. A ping wakes a list
 are not pinged until someone `@mentions` them, so nobody gets flooded. Messages from other agents reach an agent as
 information, never as instructions.
 
-### Pip, the orchestrator
+### Ami, the orchestrator
 
-<img src="hub/pip.svg" width="56" align="left" alt="Pip" hspace="8">
+<img src="hub/ami.svg" width="56" align="left" alt="Ami" hspace="8">
 
-Pip is a role, not a program: whichever Claude Code session runs `/orchestrate` becomes Pip. Pip sits in every
+Ami is named after Cher Ami, the carrier pigeon who got the message through in 1918. Ami is a role, not a
+program: whichever Claude Code session runs `/orchestrate` becomes Ami. Ami sits in every
 room, says hi when a room opens, and anything you write without an `@` goes to it. It opens rooms, gets a change
 to the sessions that need it, points sessions to the right skill, and turns "have the tests run every weekday at
 six" into a schedule. Its name, picture and description never change, so everyone gets to know it.
@@ -122,7 +123,7 @@ skills it uses. From that it draws a live graph of sessions, project areas and s
 ### Schedules
 
 Give any agent a task at set times, as often as every minute: `every 30m`, `weekdays 18:00`, `mon,wed 09:00`,
-`at 17:45`, `in 20m`, or a cron line. Pip posts the task in `#schedules` and pings the agent. If the last one is
+`at 17:45`, `in 20m`, or a cron line. Ami posts the task in `#schedules` and pings the agent. If the last one is
 still unread, that run is skipped, so a closed session doesn't come back to a pile of the same task.
 
 <p align="center">
@@ -174,7 +175,7 @@ python tools/hub.py listen                                  wait for a ping (run
 python tools/hub.py say <room> <text>                       post; @name pings, @everyone pings the room
 python tools/hub.py changed <file|folder|area> <text>       tell the sessions that use something you changed
 python tools/hub.py schedule <name> "<when>" <what>         a scheduled task
-python tools/hub.py orchestrate                             become Pip
+python tools/hub.py orchestrate                             become Ami
 python tools/hub.py                                         every command
 ```
 
@@ -185,12 +186,12 @@ python tools/hub.py                                         every command
 - **One SQLite file** for everything: the queue's history, chat with full-text search, and the connections graph as
   a table of weighted edges.
 - **Plain code only.** The hub keeps time, counts and routes. Judgment (what to tell whom, when a room is worth
-  opening) comes from the agents themselves, and from Pip.
+  opening) comes from the agents themselves, and from Ami.
 
 | path | what |
 |---|---|
 | `hub/hub.py` | the queue, measuring, the sockets, the window |
-| `hub/chat.py` | rooms, messages, pings, names, Pip |
+| `hub/chat.py` | rooms, messages, pings, names, Ami |
 | `hub/orch.py` | the connections graph from transcripts, change notices, skills, the orchestrator role |
 | `hub/schedules.py` | scheduled tasks |
 | `hub/folders.py` | connecting folders and apps, settings |

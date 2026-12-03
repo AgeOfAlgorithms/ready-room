@@ -4,7 +4,7 @@
     python tools/demo.py [--theme paper|midnight|deck|signal|daylight] [--port 47921] [--keep]
 
 Starts a separate hub (its own ports, a temporary data folder, an empty Claude Code home: nothing of this PC's real
-sessions is read), fills it through the same commands agents use - names, rooms, messages, a change notice, Pip,
+sessions is read), fills it through the same commands agents use - names, rooms, messages, a change notice, Ami,
 schedules, two queued jobs - and prints the address. Ctrl+C stops it and deletes the folder (--keep keeps it).
 """
 import json
@@ -105,7 +105,7 @@ def main():
     db.close()
     time.sleep(1)
 
-    # Pip, a room, a conversation
+    # Ami, a room, a conversation
     hub('pip', 'orchestrate')
     hub('web', 'new', 'checkout-v2', '--topic', 'Checkout with tax shown before payment', '--invite', 'shop-api,e2e-tests')
     say('web', 'checkout-v2', '@shop-api the checkout page needs the total with tax before payment. Can '
@@ -128,7 +128,7 @@ def main():
     # schedules
     hub('pip', 'schedule', 'e2e-tests', 'weekdays 18:00', 'Run the full checkout suite and post failures in #checkout-v2')
     hub('pip', 'schedule', 'docs', 'fri 09:00', 'Write the changelog entry for checkout v2')
-    hub('pip', 'schedule', 'Pip', 'daily 08:30', 'Sum up what changed overnight in #general')
+    hub('pip', 'schedule', 'Ami', 'daily 08:30', 'Sum up what changed overnight in #general')
     hub('web', 'schedule', 'storefront', 'every 30m', 'Check the preview deploy and report errors')
     hub('web', 'schedule', 'pause', '4')
 
