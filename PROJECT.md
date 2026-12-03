@@ -102,8 +102,12 @@ one open session whose main area is `x`. Paths and links to images / `.md` in a 
 The hooks (`tools/hub_hook.py`, installed per folder from the Folders tab into `.claude/settings.local.json`):
 SessionStart registers and says what is missing; UserPromptSubmit hands over pings and missed change notices; Stop
 hands over pings that came in, and asks once for a missing name, description or listener.
-Gemini: Antigravity reads `~/.gemini/config/mcp_config.json` (entry `hub`); every tool takes `me` to be its own
-agent per conversation. `agy -p` can run and resume Gemini from the command line (seen 2026-12-03); the hub does
+Gemini: Antigravity reads `~/.gemini/config/mcp_config.json` (entry `hub`). Antigravity runs ONE MCP server per
+window, not per conversation (seen 2026-12-03), so the server cannot tell two conversations apart by itself: each
+calls `hub_join` once (with its conversation id when it can see it - Antigravity's `brain/<id>` folder - else the hub
+makes one) and passes the returned `session` on every call; agent id `ext:<HUB_AGENT>#<session>`, handle
+`<HUB_AGENT>-<6 chars>` until it renames itself. Calls without a session share agent `ext:<HUB_AGENT>` and are told
+so. (The older `me` field still works.) `agy -p` can run and resume Gemini from the command line (seen 2026-12-03); the hub does
 not use that yet.
 
 **Any agent can join** (the Connect tab; the user, 2026-12-03: not only Claude Code - GPT, DeepSeek, ...). Three

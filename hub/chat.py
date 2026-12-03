@@ -96,7 +96,7 @@ class Chat:
         else:
             handle, kind = re.sub(r'[^A-Za-z0-9_.\-]', '-', self.hub.who(label, raw=True)[0])[:40], 'claude'
         new = not self.db.execute('SELECT 1 FROM agents WHERE agent=?', (agent,)).fetchone()
-        if new and kind == 'external':                 # (an outside agent that renamed itself, now calling by its new
+        if new and kind == 'external' and '#' not in agent:   # (an outside agent that renamed itself, now calling by its new
             r = self.db.execute("SELECT agent, handle FROM agents WHERE kind='external' AND alias=? COLLATE NOCASE",
                                 (handle,)).fetchone()   #  name: still the same agent, not a second one)
             if r and r[0] != 'ext:' + str(msg.get('base') or ''):   # (never into the shared agent of calls that

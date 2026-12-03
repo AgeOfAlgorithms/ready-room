@@ -5,6 +5,7 @@
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -305,7 +306,31 @@ rows = [l.split()[0] for l in txt.splitlines()[1:] if l.startswith('@')]
 check('MCP: a conversation calling by the shared agent\'s new name gets its own agent and the name',
       'you are @gemini-shared' in txt and rows.count('@gemini-shared') == 1 and '@gemini' in rows, txt)
 r = rpc(15, 'tools/list', {})
-check('MCP: every tool asks for "me"', all('me' in t['inputSchema']['required'] for t in r['result']['tools']), '')
+check('MCP: every tool but hub_join asks for the session', all('session' in t['inputSchema']['required']
+      for t in r['result']['tools'] if t['name'] != 'hub_join'), '')
+
+
+def mtxt(i, tool, args):
+    return rpc(i, 'tools/call', {'name': tool, 'arguments': args})['result']['content'][0]['text']
+
+
+j1, j2 = mtxt(16, 'hub_join', {}), mtxt(17, 'hub_join', {})     # (two conversations in one window, nothing given)
+s1, s2 = [re.search(r'session="([^"]+)"', j).group(1) for j in (j1, j2)]
+h1, h2 = [re.search(r'You are @(\S+) ', j).group(1) for j in (j1, j2)]
+check('MCP: two conversations that just join are two agents', s1 != s2 and h1 != h2, (j1, j2))
+mtxt(18, 'hub_say', {'session': s1, 'room': 'general', 'text': 'first conversation here'})
+mtxt(19, 'hub_say', {'session': s2, 'room': 'general', 'text': 'second conversation here'})
+gid_ = next(x['id'] for x in json.loads(http('/api/chat')[1])['rooms'] if x['name'] == 'general')
+names = {m['text']: m['name'] for m in json.loads(http('/api/chat?room=%d' % gid_)[1])['messages']}
+check('MCP: ... and their messages show under their own names', names.get('first conversation here') == h1
+      and names.get('second conversation here') == h2, names)
+mtxt(20, 'hub_rename', {'session': s1, 'name': 'gemini-joined'})
+check('MCP: a session keeps its new name', 'you are @gemini-joined' in mtxt(21, 'hub_who', {'session': s1}))
+check('MCP: a call without a session says it counted as the shared agent', 'hub_join' in mtxt(22, 'hub_who', {}))
+c1 = mtxt(23, 'hub_join', {'conversation_id': '92a3ec9f-7c24-4265-b631-7d6bbd7e5d97', 'name': 'gemini-convo'})
+c2 = mtxt(24, 'hub_join', {'conversation_id': '92a3ec9f-7c24-4265-b631-7d6bbd7e5d97'})
+check('MCP: joining with the app\'s conversation id names it, and joining again gives the same agent back',
+      '@gemini-convo' in c1 and '@gemini-convo' in c2, (c1, c2))
 mcp.stdin.close(); mcp.wait(10)
 
 # the orchestrator: a role with a pet name, in every room, gets what the user writes to nobody
