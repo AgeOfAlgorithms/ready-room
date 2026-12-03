@@ -271,32 +271,22 @@ class Chat:
         m = self.db.execute("SELECT id, ts FROM messages WHERE room=? AND author='user' ORDER BY id DESC LIMIT 1",
                             (room_id,)).fetchone()
         if not m or time.time() - m[1] > 1800:
-            m = (0, 0)                                         # (no recent message of the user's: only who is at work)
+            return []                                          # (only the agents the user's last message here asked)
         out, boss, seen = [], self.boss(), set()
         for agent, read in self.db.execute('SELECT agent, read FROM inbox WHERE msg=? ORDER BY id', (m[0],)).fetchall():
             seen.add(agent)
             who = [agent] + ([BOSS] if agent == boss and agent != BOSS else [])
             replied = self.db.execute('SELECT 1 FROM messages WHERE room=? AND id>? AND author IN (%s)' % ','.join('?' * len(who)),
                                       [room_id, m[0]] + who).fetchone()
-            state = ('replied' if replied else 'working' if self.working(agent) else 'seen' if read
+            latest = self.db.execute("SELECT MAX(m.id) FROM inbox i JOIN messages m ON m.id=i.msg WHERE i.agent=? AND "
+                                     "m.author='user'", (agent,)).fetchone()[0]
+            on_this = latest == m[0]                           # (it works on the user's latest request to it: only there)
+            state = ('replied' if replied else 'working' if on_this and self.working(agent) else 'seen' if read
                      else 'waiting' if agent == BOSS else 'delivered')
             out.append({'name': self.handle(agent), 'state': state, 'listening': bool(self.listeners.get(agent)),
                         'note': self.working_note(agent)[1] if state == 'working' else '',
                         'open': agent == BOSS or not agent.startswith(('ext:',)) and agent[:8] in self.hub.names()
                         or agent.startswith('ext:')})
-        # anyone else at work who took part in this room lately (wrote here, or was pinged here): like 'is typing'
-        since = time.time() - 1800
-        involved = {a for (a,) in self.db.execute(
-            "SELECT DISTINCT author FROM messages WHERE room=? AND ts>? AND kind='agent'", (room_id, since))}
-        involved |= {a for (a,) in self.db.execute(
-            'SELECT DISTINCT i.agent FROM inbox i JOIN messages m ON m.id=i.msg WHERE m.room=? AND m.ts>?', (room_id, since))}
-        for agent in sorted(involved - seen - {'user', 'system'}):
-            if agent == BOSS and (boss in seen or boss == BOSS):
-                continue
-            w, note = self.working_note(agent)
-            if w:
-                out.append({'name': self.handle(agent), 'state': 'working', 'note': note,
-                            'listening': bool(self.listeners.get(agent)), 'open': True, 'other': True})
         return out
 
     def boss_about(self):

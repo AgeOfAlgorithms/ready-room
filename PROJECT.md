@@ -79,7 +79,9 @@ it; the user's own mention or invitation brings it back. Removing Ami keeps the 
 (listening / at its next turn / closed), has seen it (its inbox handed it over), is working on it (a Claude Code
 session's transcript grew in the last 12 s and its turn has not ended - the Stop hook says when it ends; other
 agents: talked to the hub in the last 15 s, or said so themselves with `hub.py working "<what>"` / MCP `hub_working`,
-shown with the words, ended by their next message, `done` or 10 minutes), and gone once it replies in the room. Working agents get a pulsing ring
+shown with the words, ended by their next message, `done` or 10 minutes; also a task of theirs running or waiting in
+the queue, or a tool call that has not returned), and gone once it replies in the room. An agent shows as working
+only in the room of the user's latest request to it (the user, 2026-12-03: not in every room it is in). Working agents get a pulsing ring
 in the Agents list. The tailer runs every 2 s for this.
 
 **Questions for the user** (the user's idea, 2026-12-03): `hub.py ask "<q>" --options "a|b|c" [--multi]` / MCP

@@ -1401,7 +1401,7 @@ async function pollChat() {
     const st = (r.status || []).filter(x => x.state !== 'replied'), ty = $('typing');   // (what became of your last message)
     ty.hidden = !st.length || chat.searching;
     put('typing', st, () => st.map(x => h('span', {}, h('b', {}, x.name), ' ',
-      x.state === 'working' ? h('span', {class: 'dots'}, (x.other ? 'is working' : 'is working on it') + (x.note ? ': ' + x.note : '')) :
+      x.state === 'working' ? h('span', {class: 'dots'}, 'is working on it' + (x.note ? ': ' + x.note : '')) :
       x.state === 'seen' ? 'has seen it' :
       x.state === 'waiting' ? 'will get it when a session plays the orchestrator' :
       x.listening ? 'got it (listening: it wakes now)' : x.open ? 'got it (sees it at its next turn)' : 'got it (closed: sees it when it is back)')));

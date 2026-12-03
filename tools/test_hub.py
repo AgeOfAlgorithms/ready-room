@@ -427,7 +427,8 @@ subprocess.run([PY, HUBCLI, 'say', 'late-room', 'looked: fine'], env=dict(BASE, 
 stt = [x for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status'] if x['name'] == 'gemini-highlight-shorts']
 check('... and its reply ends it', stt and stt[0]['state'] == 'replied', stt)
 
-# a session with a task in the queue counts as working, in the rooms it took part in
+# a session with a task in the queue counts as working - shown where the user's message asked it, and nowhere else
+http('/api/chat/send', {'room': lr2, 'text': '@aaaaaaaa run the long test'}, {'X-Hub': '1'})
 res2 = {}
 th2 = threading.Thread(target=lambda: res2.setdefault('o', subprocess.run(
     [PY, os.path.join(ROOT, 'tools', 'turn.py'), 'run', '--what', 'late-room: long test', '--excl', 'gpu', '--', PY, '-c',
@@ -437,6 +438,8 @@ time.sleep(4)
 stt = [x for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status'] if x['state'] == 'working']
 check('a session whose task runs in the queue shows as working, with the task', any('long test' in x['note'] for x in stt), stt)
 check('... and its room gets the dots', next(r for r in json.loads(http('/api/chat')[1])['rooms'] if r['id'] == lr2)['working'])
+rs = json.loads(http('/api/chat')[1])['rooms']
+check('... but no other room it is in', [r['name'] for r in rs if r.get('working')] == ['late-room'], [r['name'] for r in rs if r.get('working')])
 th2.join(60)
 
 # the user stars and deletes rooms
