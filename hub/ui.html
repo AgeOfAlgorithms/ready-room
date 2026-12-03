@@ -239,9 +239,16 @@
   .msg.boss::before { content: ''; position: absolute; left: 46px; top: 4px; bottom: 2px; width: 2px; border-radius: 2px;
                       background: var(--pip); opacity: .55; }
   .tag.pip, .chip.pip { background: var(--pip); color: #fff; border-color: transparent; }
-  .roomrow.agent.boss { box-shadow: inset 0 0 0 1px var(--pip); background: color-mix(in srgb, var(--pip) 11%, transparent); }
-  .roomrow.agent.boss .nm { color: var(--pip); font-weight: 650; }
-  .roomrow.agent.boss .nm .ab { font-weight: 400; }
+  .roomrow.agent .tag.pip { font-size: calc(9.5px * var(--fs, 1)); padding: 1px 6px; margin-left: 6px; vertical-align: 1px;
+                             letter-spacing: .05em; text-transform: uppercase; border-radius: 9px; }
+  .sechead { display: flex; align-items: center; gap: 6px; width: calc(100% - 8px); margin: 12px 4px 4px; padding: 3px 4px;
+             background: none; border-radius: 6px; text-align: left; font-size: calc(11px * var(--fs, 1)); letter-spacing: .08em;
+             text-transform: uppercase; color: var(--dim); font-weight: 600; }
+  .sechead:hover { color: var(--fg); background: var(--panel2); }
+  .sechead .chev { display: inline-block; width: 10px; transition: transform .15s; font-size: calc(10px * var(--fs, 1)); }
+  .sechead.shut .chev { transform: rotate(-90deg); }
+  .sechead .badge { margin-left: auto; text-transform: none; letter-spacing: 0; }
+  .side .search + .sechead { margin-top: 10px; }
   .member .kick { display: none; margin-left: 2px; padding: 0 4px; border-radius: 6px; line-height: 1.2; color: var(--dim);
                   background: none; font-size: calc(12px * var(--fs, 1)); }
   .member:hover .kick { display: inline-block; } .member .kick:hover { color: var(--bad); background: var(--panel); }
@@ -1201,7 +1208,8 @@ function renderMsg(m, roomName) {
 
 function sidebar() {
   const rooms = chat.rooms, agents = chat.agents.filter(a => a.kind !== 'user');
-  const key = [chat.room, rooms.map(r => [r.id, r.unread, r.name, r.fav]), agents.map(a => [a.handle, a.listening, a.open, a.note, a.works, a.pic, a.own, a.model, a.held])];
+  const fold = JSON.parse(localStorage.getItem('fold') || '{}');        // (sections the user folded away)
+  const key = [chat.room, fold, rooms.map(r => [r.id, r.unread, r.name, r.fav]), agents.map(a => [a.handle, a.listening, a.open, a.note, a.works, a.pic, a.own, a.model, a.held])];
   put('side', key, () => {
     const row = r => h('button', {class: 'roomrow' + (r.id === chat.room ? ' on' : '') + (r.unread ? ' unread' : ''),
         title: r.topic || r.members.join(', '), onclick: () => openRoom(r.id)},
@@ -1211,20 +1219,25 @@ function sidebar() {
     const search = h('input', {class: 'search', type: 'text', placeholder: 'Search messages…',
                                'aria-label': 'Search messages'});
     search.onkeydown = e => { if (e.key === 'Enter' && search.value.trim()) doSearch(search.value.trim()); };
-    const favs = rooms.filter(r => r.fav);
-    return [search, favs.length ? h('h3', {}, 'Favourites') : null, ...favs.map(row),
-      h('h3', {}, 'Rooms'), ...rooms.filter(r => r.kind !== 'dm' && !r.fav).map(row),
-      h('button', {class: 'wide', onclick: newRoom}, '+ Open a room'),
-      h('h3', {}, 'Direct messages'), ...rooms.filter(r => r.kind === 'dm' && !r.fav).map(row),
-      rooms.some(r => r.kind === 'dm') ? null : h('div', {class: 'hint', style: 'padding:2px 8px'}, 'None yet. Agents’ direct messages to each other show up here.'),
-      ...agents.map((a, i) => [a.boss ? h('h3', {}, 'Orchestrator') : i === 1 ? h('h3', {}, 'Agents') : null, h('button', {class: 'roomrow agent' + (a.boss ? ' boss' : ''), onclick: () => renameAgent(a),
+    const favs = rooms.filter(r => r.fav), plain = rooms.filter(r => r.kind !== 'dm' && !r.fav), dms = rooms.filter(r => r.kind === 'dm' && !r.fav);
+    const unread = list => list.reduce((n, r) => n + r.unread, 0);
+    const section = (k, label, items, n) => [h('button', {class: 'sechead' + (fold[k] ? ' shut' : ''), 'aria-expanded': String(!fold[k]),
+        title: fold[k] ? 'Show' : 'Hide', onclick: () => { fold[k] = !fold[k]; localStorage.setItem('fold', JSON.stringify(fold)); sidebar(); }},
+      h('span', {class: 'chev'}, '\u25be'), label, fold[k] && n ? h('span', {class: 'badge'}, n) : null), ...(fold[k] ? [] : items)];
+    return [search,
+      favs.length ? section('favs', 'Favourites', favs.map(row), unread(favs)) : null,
+      section('rooms', 'Rooms', [...plain.map(row), h('button', {class: 'wide', onclick: newRoom}, '+ Open a room')], unread(plain)),
+      section('dms', 'Direct messages', dms.length ? dms.map(row) : [rooms.some(r => r.kind === 'dm') ? null :
+        h('div', {class: 'hint', style: 'padding:2px 8px'}, 'None yet. Agents\u2019 direct messages to each other show up here.')], unread(dms)),
+      section('agents', 'Agents', agents.map(a => h('button', {class: 'roomrow agent' + (a.boss ? ' boss' : ''), onclick: () => renameAgent(a),
           title: (a.note ? a.note + '\n' : '') + (a.boss ? (a.held ? 'played by ' + a.own : 'nobody plays it right now: type /orchestrate in a Claude Code session') + '\n'
                  : a.named ? 'own name: ' + a.own + '\n' : '') + (a.model ? 'model: ' + a.model + '\n' : '') + 'Click for its profile'},
         h('span', {class: 'avwrap'}, pic(a.id, 'av sm'), h('i', {class: 'st ' + (a.listening ? 'on' : a.open ? 'open' : 'off'),
                    title: a.listening ? 'listening: a ping wakes it' : a.open ? 'open, not listening' : 'closed'})),
-        h('span', {class: 'nm'}, a.handle, h('span', {class: 'ab'}, a.note || (a.works && a.works.length ? 'works on ' + a.works.join(', ') : 'no description yet')),
-          a.boss ? h('span', {class: 'ab off'}, a.held ? 'played by ' + a.own : 'nobody plays it yet: /orchestrate') : a.named ? h('span', {class: 'ab off'}, a.own) : null), h('span', {class: 'pen'}, '\u270e'))]).flat(),
-      agents.length > 1 ? null : h('div', {class: 'hint', style: 'padding:2px 8px'}, 'No agent has used the chat yet.')];
+        h('span', {class: 'nm'}, a.boss ? [h('span', {class: 'pipname'}, a.handle), h('span', {class: 'tag pip'}, 'orchestrator')] : a.handle,
+          h('span', {class: 'ab'}, a.note || (a.works && a.works.length ? 'works on ' + a.works.join(', ') : 'no description yet')),
+          a.boss ? h('span', {class: 'ab off'}, a.held ? 'played by ' + a.own : 'nobody plays it yet: /orchestrate') : a.named ? h('span', {class: 'ab off'}, a.own) : null), h('span', {class: 'pen'}, '\u270e')))
+        .concat(agents.length > 1 ? [] : [h('div', {class: 'hint', style: 'padding:2px 8px'}, 'No agent has used the chat yet.')]))].flat(3);
   });
   const total = rooms.reduce((a, r) => a + r.unread, 0);
   $('nav-badge').hidden = !total; $('nav-badge').textContent = total;
