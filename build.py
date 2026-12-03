@@ -44,7 +44,8 @@ def build():
         with tarfile.open(out, 'w:gz') as t:
             t.add(src, arcname='ReadyRoom')
     digest = hashlib.sha256(open(out, 'rb').read()).hexdigest()
-    open(out + '.sha256', 'w').write('%s  %s\n' % (digest, NAME))
+    with open(out + '.sha256', 'w', newline='\n') as f:      # (LF on Windows too: sha256sum -c reads the CR as
+        f.write('%s  %s\n' % (digest, NAME))                 #  part of the file name)
     print('built %s (%.1f MB)' % (out, os.path.getsize(out) / 1e6))
 
 
