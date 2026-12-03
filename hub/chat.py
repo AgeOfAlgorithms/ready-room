@@ -99,8 +99,11 @@ class Chat:
         if new and kind == 'external':                 # (an outside agent that renamed itself, now calling by its new
             r = self.db.execute("SELECT agent, handle FROM agents WHERE kind='external' AND alias=? COLLATE NOCASE",
                                 (handle,)).fetchone()   #  name: still the same agent, not a second one)
-            if r:
-                agent, handle, new = r[0], r[1], False
+            if r and r[0] != 'ext:' + str(msg.get('base') or ''):   # (never into the shared agent of calls that
+                agent, handle, new = r[0], r[1], False                 #  gave no name: that merged two conversations)
+            elif r:                                    # (the shared agent was renamed to the name this conversation
+                self.db.execute('UPDATE agents SET alias=NULL WHERE agent=?', (r[0],))   # now calls by: it is
+                                                       #  this one's, and the shared agent is plain again)
         self.db.execute('INSERT INTO agents (agent, handle, kind, last) VALUES (?,?,?,?) ON CONFLICT(agent) DO UPDATE '
                         'SET handle=excluded.handle, kind=excluded.kind, last=excluded.last',
                         (agent, handle, kind, time.time()))

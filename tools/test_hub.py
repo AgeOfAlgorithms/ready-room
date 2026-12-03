@@ -298,6 +298,14 @@ r = rpc(12, 'tools/call', {'name': 'hub_who', 'arguments': {'me': 'gemini-names'
 txt = r['result']['content'][0]['text']
 check('MCP: ... and calls by the new name are the same agent, not a second one',
       'you are @gemini-names' in txt and txt.count('@gemini-names') == 2, txt)
+rpc(13, 'tools/call', {'name': 'hub_rename', 'arguments': {'name': 'gemini-shared'}})       # (no 'me': the shared agent)
+r = rpc(14, 'tools/call', {'name': 'hub_who', 'arguments': {'me': 'gemini-shared'}})
+txt = r['result']['content'][0]['text']
+rows = [l.split()[0] for l in txt.splitlines()[1:] if l.startswith('@')]
+check('MCP: a conversation calling by the shared agent\'s new name gets its own agent and the name',
+      'you are @gemini-shared' in txt and rows.count('@gemini-shared') == 1 and '@gemini' in rows, txt)
+r = rpc(15, 'tools/list', {})
+check('MCP: every tool asks for "me"', all('me' in t['inputSchema']['required'] for t in r['result']['tools']), '')
 mcp.stdin.close(); mcp.wait(10)
 
 # the orchestrator: a role with a pet name, in every room, gets what the user writes to nobody
