@@ -53,6 +53,22 @@ def codex_bin():
     return max(app, key=os.path.getmtime) if app else None
 
 
+CHAT_TOOLS = ('hub_inbox', 'hub_read', 'hub_say', 'hub_dm')
+
+
+def chat_tools():
+    """-c overrides for this one run (config.toml is not changed): Roostry's four chat tools without approval, under
+    the name Roostry's entry has in config.toml ('roostry', or 'hub' before 0.3.3). In exec mode Codex refuses a tool
+    call that needs approval (seen: a woken thread could not read its inbox), so a woken turn could not answer. The
+    user's yes, 2026-12-04; the same set Claude Code's resumed turns get"""
+    try:
+        text = open(os.path.join(codex_home(), 'config.toml'), encoding='utf-8').read()
+    except OSError:
+        text = ''
+    names = [n for n in ('roostry', 'hub') if '[mcp_servers.%s]' % n in text] or ['roostry']
+    return [x for n in names for t in CHAT_TOOLS for x in ('-c', 'mcp_servers.%s.tools.%s.approval_mode=approve' % (n, t))]
+
+
 def thread_state(path):
     """(its working folder, whether a turn is running): the session_meta's cwd; running = its last task_started has
     no task_complete / turn_aborted after it and the file was written in the last BUSY_SECS"""
@@ -101,8 +117,9 @@ def wake(req):
             kw['creationflags'] = 0x08000000 | 0x00000200        # (no window, its own process group)
         else:
             kw['start_new_session'] = True
-        p = subprocess.Popen([codex, 'exec', 'resume', '--skip-git-repo-check', sid, '-'], **kw)   # (the thread's own folder;
-        #  codex exec refuses a folder that is not a git repository or a trusted one: seen with an app thread's folder)
+        p = subprocess.Popen([codex, 'exec', 'resume', '--skip-git-repo-check'] + chat_tools() + [sid, '-'], **kw)
+        #  (--skip-git-repo-check: the thread's own folder, which codex exec refuses when it is not a git repository or a
+        #  trusted one - seen with an app thread's folder)
         p.stdin.write(text.encode())
         p.stdin.close()
         try:                                               # (a turn takes longer than this; ending sooner = no turn)
