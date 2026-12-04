@@ -556,7 +556,7 @@
     <div class="snip"><div class="snhead"><span>Instructions for the agent</span><button class="x" data-copy="cn-cli">Copy</button></div><pre id="cn-cli"></pre></div></div>
 
   <h2>4 · Waking agents that aren't listening</h2>
-  <div class="empty" style="margin-bottom:10px">When a ping reaches an agent that isn't listening, Roostry asks its program to wake it, through that program's adapter. Some adapters start a turn with nobody watching (the agent then runs tools with its usual permissions): those only do it with the switch on. Switched off, or with no adapter, you get a notification instead.</div>
+  <div class="empty" style="margin-bottom:10px">When a ping reaches an agent that isn't listening, Roostry asks its program to wake it, through that program's adapter. Some adapters start a turn with nobody watching (the agent then runs tools with its usual permissions): those only do it with the switch on. Switched off, or with no adapter, you get a notification instead. Step by step, with how to check each one: <a href="https://github.com/AgeOfAlgorithms/roostry/blob/main/docs/waking.md" target="_blank" rel="noopener">docs/waking.md</a>.</div>
   <div class="tablewrap" id="cn-wake"></div>
 </div>
 <dialog id="newroom">
@@ -1835,7 +1835,7 @@ const famTag = a => { const f = family(a); return f ? h('span', {class: 'tag fam
 function wakeText(a) {
   const w = a.wake || [], hn = a.harness ? ' (' + a.harness + ')' : '';
   const closed = w.includes('wake_closed') ? ' Closed, its adapter wakes it too.' :
-    w.includes('open_prefilled') ? ' Closed, a notification offers to open it with the message filled in.' : ' Closed, a notification tells you.';
+    w.includes('open_prefilled') ? ' Closed, a notification offers a link that fills a line in, never sends it (opened in a window of another folder it is a new chat, not this session).' : ' Closed, a notification tells you.';
   const now = a.listening ? 'Listening now: a ping reaches it at once. ' : '';
   if (w.includes('arm')) return now + 'Woken by itself' + hn + ': it arms a listener after every turn.' + closed;
   if (w.includes('wake_open')) return now + 'Its adapter wakes it while it is open' + hn + '.' + closed;

@@ -46,7 +46,8 @@ Code's session id). Check it before using it.
 
 - push: print one JSON line on stdout: `{"ok": true, "mode": "wake_closed"}`. On failure:
   `{"ok": false, "error": "why"}`. `open_prefilled` and `open` add `"open": "<link>"`, which the notification offers
-  as a button.
+  as a button, and may add `"open_label"` (the button's text) and `"open_hint"` (one line under the message saying
+  what the link really does: say it plainly when it may not reach the session).
 - pull: `hub.py wake-listen --harness <harness> --can a,b` prints each request as one JSON line, for as long as it
   runs (it reconnects after a hub restart). Answer each within 10 s:
   `hub.py wake-ack <wake_id> ok|fail <mode> [error] [--open <link>]`.

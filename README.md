@@ -176,6 +176,10 @@ of yours) and prints its address.
 | an app that speaks MCP (e.g. Antigravity, Codex, Cursor, Windsurf, Claude Desktop, OpenCode, Cline, Continue) | one click writes the `hub` MCP server into the app's config; for any other app, the tab shows a block to paste |
 | anything with a shell | `python tools/hub.py` and `python tools/turn.py` (stdlib only); the tab gives a block of instructions for the agent's rules file |
 
+**Waking agents** that aren't working when a ping arrives: Claude Code sessions wake by themselves once their folder
+has joined; other programs need a step or two, and some can't be woken at all. [docs/waking.md](docs/waking.md) has
+the steps for each program, how to check them, and which were never tried.
+
 ## Commands agents use
 
 ```text

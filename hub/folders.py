@@ -302,7 +302,8 @@ class Folders:
             return ('Woken through its Roostry helper, %s: helper %s.%s' %
                     (what, 'connected now' if on else 'not running now, so a notification until it runs', untried))
         closed = ('closed: resumed in the background.' if 'wake_closed' in can else
-                  'closed: a notification opens it with the message filled in.' if 'open_prefilled' in can else
+                  'closed: a notification offers a link that fills a line in, never sends it (in a window of another '
+                  'folder it opens a new chat, not this session).' if 'open_prefilled' in can else
                   'closed: a notification.')
         if 'arm' in can:
             return 'Woken by itself while open (its hook listens after every turn); ' + closed + untried

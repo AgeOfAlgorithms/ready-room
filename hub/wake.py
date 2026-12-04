@@ -123,7 +123,8 @@ class Wake:
         ok, mode = bool(res.get('ok')), str(res.get('mode') or '')
         self.finish(wid, ok, mode or ('failed' if not ok else ''), res.get('error'))
         if not ok or mode in ('open_prefilled', 'open', ''):
-            self.notify(req, res.get('open') if ok else None)
+            self.notify(req, {'link': res['open'], 'label': res.get('open_label'), 'hint': res.get('open_hint')}
+                        if ok and res.get('open') else None)
 
     async def to_adapter(self, req):
         spec = adapters.find(self.dirs, req['harness'])
@@ -134,8 +135,8 @@ class Wake:
         if subs:                                                       # (pull: a connected bridge)
             fut = asyncio.get_running_loop().create_future()
             self.acks[req['wake_id']] = fut
-            for q, can in subs:
-                q.put_nowait(req)
+            q, can = subs[-1]                                          # (the newest bridge only: two would both deliver)
+            q.put_nowait(req)
             try:
                 return await asyncio.wait_for(fut, ACK_SECS)
             except asyncio.TimeoutError:
@@ -243,8 +244,11 @@ class Wake:
             title = '%d sessions have mail' % len(names)
             body = ', '.join('@' + n for n in names[:6])
         page = 'http://127.0.0.1:%d/#chat/%s' % (self.http_port, urllib.parse.quote(req['room']))
+        link = link if len(names) == 1 else None
+        if link and link.get('hint'):
+            body = body + '\n' + link['hint']
         try:
-            show_toast(title, body, page, link if len(names) == 1 else None)
+            show_toast(title, body, page, link)
         except Exception as e:
             self.log('wake: no notification (%s)' % e)
 
@@ -254,16 +258,18 @@ def _x(s):
 
 
 def show_toast(title, body, page, open_link=None):
-    """a desktop notification; a click opens the room in the browser, a button opens the session (open_link)"""
+    """a desktop notification; a click opens the room in the browser, a button opens the session (open_link: {link,
+    label, hint} from the adapter's answer; the hint is already in the body)"""
     if os.name != 'nt':
         subprocess.Popen(['notify-send', '-a', 'Roostry', title, body], stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
         return
-    actions = ('<actions><action content="Open the session" activationType="protocol" arguments="%s"/>'
+    actions = ('<actions><action content="%s" activationType="protocol" arguments="%s"/>'
                '<action content="Open Roostry" activationType="protocol" arguments="%s"/></actions>'
-               % (_x(open_link), _x(page))) if open_link else ''
+               % (_x(open_link.get('label') or 'Open the session'), _x(open_link['link']), _x(page))) if open_link else ''
+    lines = ''.join('<text>%s</text>' % _x(t) for t in body.split('\n')[:2])
     xml = ('<toast activationType="protocol" launch="%s"><visual><binding template="ToastGeneric"><text>%s</text>'
-           '<text>%s</text></binding></visual>%s</toast>' % (_x(page), _x(title), _x(body), actions))
+           '%s</binding></visual>%s</toast>' % (_x(page), _x(title), lines, actions))
     app = APP_ID if os.path.exists(os.path.join(os.environ.get('APPDATA', ''), 'Microsoft', 'Windows', 'Start Menu',
                                                 'Programs', 'Roostry.lnk')) else PS_APP_ID
     ps = ('[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime] '

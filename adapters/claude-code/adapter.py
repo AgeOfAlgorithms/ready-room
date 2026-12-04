@@ -173,6 +173,11 @@ def resume(sid):
     return {'ok': True, 'mode': 'wake_closed'}
 
 
+LINK = {'ok': True, 'mode': 'open_prefilled', 'open_label': 'Open a chat in VS Code',
+        'open_hint': ("Fills in a line, never sends it. Only in a window of that session's folder is it that session; "
+                      "elsewhere it is a new chat. VS Code asks once before opening links.")}
+
+
 def wake():
     req = json.loads(sys.stdin.read() or '{}')
     sid = str(req.get('session') or '')
@@ -189,8 +194,8 @@ def wake():
                else {'ok': False, 'error': 'not a Claude Code session id: %r' % sid[:40]})
         if res.get('ok'):
             return res
-        return {'ok': True, 'mode': 'open_prefilled', 'open': link, 'note': res.get('error')}
-    return {'ok': True, 'mode': 'open_prefilled', 'open': link}
+        return dict(LINK, open=link, note=res.get('error'))
+    return dict(LINK, open=link)
 
 
 def me_command(arg):
