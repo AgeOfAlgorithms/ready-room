@@ -255,7 +255,18 @@ def listen(minutes, rewake=False):
 
 def wake_listen(harness, can):
     """a pull adapter's feed: every wake request for its harness as one JSON line on stdout, for as long as it runs
-    (back by itself after a hub restart). Answer each with wake-ack within 10 s."""
+    (back by itself after a hub restart). Answer each with wake-ack within 10 s. It quits when the process that
+    started it (the adapter's bridge) is gone: an orphan would take wake requests nobody can deliver."""
+    import threading
+    parent = os.getppid()
+
+    def watch():
+        while True:
+            time.sleep(2)
+            if not pid_alive(parent):
+                os._exit(0)
+    if parent > 1:
+        threading.Thread(target=watch, daemon=True).start()
     while True:
         try:
             s = socket.create_connection(('127.0.0.1', turn.PORT), timeout=2)
