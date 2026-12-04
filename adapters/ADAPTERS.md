@@ -21,6 +21,8 @@ your own. Copy `_template/` to start; folders starting with `_` are never used. 
 | `run` | push: the command for one request |
 | `listen` | pull: the command that starts its bridge (the harness starts it; the docs say how) |
 | `install` / `remove` | optional: what it adds to a folder that joins Roostry, and takes out again (`{folder}`); idempotent |
+| `usage` | optional: prints how much of the plan's limits is used (below) |
+| `title` | optional: the name shown to the user (default: `harness`) |
 | `seen` / `docs` | what was seen working, and what is only from documentation |
 | `test_session` | optional: a sample conversation id in the harness's own format, for `tools/test_adapter.py` |
 
@@ -47,6 +49,13 @@ Code's session id). Check it before using it.
 - pull: `hub.py wake-listen --harness <harness> --can a,b` prints each request as one JSON line, for as long as it
   runs (it reconnects after a hub restart). Answer each within 10 s:
   `hub.py wake-ack <wake_id> ok|fail <mode> [error] [--open <link>]`.
+
+## Usage (`usage`)
+
+One JSON line: `{"ok": true, "plans": [{"name": "5-hour limit", "used_pct": 42, "resets_at": 1796371200}],
+"as_of": 1796350000, "source": "where it was read"}`, or `{"ok": false, "error": "not available: why"}`. Only what a
+documented source says: no estimates shown as figures, and no credentials taken out of the harness without the
+user's yes. `as_of` says how old the figures are (a session log is only as fresh as its last turn).
 
 ## Rules
 

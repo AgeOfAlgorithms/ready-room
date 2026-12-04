@@ -8,6 +8,7 @@
     python tools/hub.py inbox [--peek]                my unread pings: mentions, direct messages, invitations
     python tools/hub.py listen [--minutes N]          wait until I am pinged (a week at most), print the pings, exit
                                                       (--rewake: as a Claude Code asyncRewake Stop hook - stderr, exit 2)
+    python tools/hub.py usage                         how much of each harness's plan limits is used, and when they reset
     python tools/hub.py wake-listen --harness H [--can a,b]   a harness adapter's feed of wake requests (JSON lines)
     python tools/hub.py wake-ack <id> ok|fail [mode] [error] [--open <link>]   the adapter's answer to one (10 s)
     python tools/hub.py new <room> [--topic TEXT] [--invite a,b,c]     open a room and put agents in it (Ami
@@ -315,6 +316,24 @@ def main():
             print('hub: no unread pings')
     elif c == 'listen':
         return listen(float(a[a.index('--minutes') + 1]) if '--minutes' in a else 10080.0, rewake='--rewake' in a)
+    elif c == 'usage':
+        import urllib.request
+        try:
+            got = json.loads(urllib.request.urlopen('http://127.0.0.1:%d/api/usage%s' % (turn.PORT + 1, '?fresh=1' if '--fresh'
+                                                                                          in a else ''), timeout=60).read())
+        except OSError as e:
+            sys.exit('hub: no answer from the hub (%s)' % e)
+        for u in got['usage']:
+            if not u['ok']:
+                print('%-16s not available: %s' % (u['name'], u.get('error') or '?'))
+                continue
+            for p in u.get('plans') or []:
+                left = p.get('resets_at')
+                print('%-16s %-22s %5s used%s' % (u['name'], p.get('name', ''), ('%d%%' % round(p['used_pct']))
+                                                   if p.get('used_pct') is not None else '?',
+                                                   ('   resets ' + stamp(left)) if left else ''))
+            if u.get('as_of'):
+                print('%-16s (as of %s; %s)' % ('', stamp(u['as_of']), u.get('source') or ''))
     elif c == 'wake-listen' and '--harness' in a:
         return wake_listen(a[a.index('--harness') + 1], a[a.index('--can') + 1].split(',') if '--can' in a else [])
     elif c == 'wake-ack' and len(a) >= 3:

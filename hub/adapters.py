@@ -10,6 +10,7 @@ with an `adapter.json` manifest; adapters/ADAPTERS.md is the contract and adapte
      "run": ["{python}", "{dir}/adapter.py", "wake"],         push: one wake request on stdin, one answer line out
      "listen": ["{python}", "{dir}/adapter.py", "listen"],    pull: how its bridge is started (by the harness)
      "install": [... "install", "{folder}"], "remove": [... "remove", "{folder}"],   optional: a joined folder
+     "usage": ["{python}", "{dir}/adapter.py", "usage"],      optional: how much of the plan's limits is used
      "unattended": true | [...],          starts a turn with nobody watching (true: all it does; a list: those
                                           capabilities): only for harnesses the user allowed (config.json
                                           "wake_unattended": [harness, ...]); the adapter is told by
@@ -87,6 +88,30 @@ def command(spec, key, folder=''):
         else:
             cmd.append(str(x).replace('{dir}', spec['_dir']).replace('{folder}', folder))
     return cmd
+
+
+def usage(dirs):
+    """every adapter's report of its plan's limits: [{harness, name, ok, plans: [{name, used_pct, resets_at}], as_of,
+    source, error}] - only what a documented source says; an adapter without `usage` is listed as not available"""
+    out = []
+    for spec in load(dirs):
+        item = {'harness': spec['harness'], 'name': spec.get('title') or spec['harness'], 'ok': False, 'plans': []}
+        cmd = command(spec, 'usage')
+        if not cmd:
+            item['error'] = 'this adapter does not report usage'
+            out.append(item)
+            continue
+        try:
+            r = subprocess.run(cmd, cwd=spec['_dir'], capture_output=True, text=True, timeout=20, encoding='utf-8',
+                               errors='replace', **({'creationflags': 0x08000000} if os.name == 'nt' else {}))
+            lines = [x for x in r.stdout.splitlines() if x.strip()]
+            got = json.loads(lines[-1]) if lines else {'ok': False, 'error': (r.stderr or 'no answer')[-200:]}
+        except Exception as e:
+            got = {'ok': False, 'error': str(e)[:200]}
+        item.update({k: got[k] for k in ('ok', 'plans', 'as_of', 'source', 'error') if k in got})
+        item['ok'] = bool(item.get('ok'))
+        out.append(item)
+    return out
 
 
 def run_all(dirs, key, folder, log=print):

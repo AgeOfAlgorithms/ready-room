@@ -157,6 +157,13 @@ class Wake:
         except Exception as e:
             return {'ok': False, 'error': 'adapter %s: %s' % (req['harness'], e)}
 
+    async def usage(self, max_age=60):
+        """the adapters' usage reports (kept for a minute: each one may read files or run a command)"""
+        now = time.time()
+        if not getattr(self, '_usage', None) or now - self._usage[0] > max_age:
+            self._usage = (now, await asyncio.get_running_loop().run_in_executor(None, adapters.usage, self.dirs))
+        return self._usage[1]
+
     def cfg(self):
         try:
             return json.load(open(self.cfg_path, encoding='utf-8'))

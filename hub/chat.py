@@ -1237,6 +1237,9 @@ class Chat:
             return web.FileResponse(p, headers={'Content-Type': FILE_EXT[ext], 'Cache-Control': 'no-store',
                                                 'X-Content-Type-Options': 'nosniff'})
 
+        async def usage(req):                                   # (each harness: how much of its plan's limits is used)
+            return web.json_response({'usage': await self.waker.usage(0 if req.query.get('fresh') else 60)})
+
         async def wakes(req):                                   # (the last wake requests and what came of them)
             rows = self.db.execute('SELECT id, agent, harness, reason, created, done, ok, mode, error FROM wakes '
                                    'ORDER BY id DESC LIMIT 50').fetchall()
@@ -1244,7 +1247,7 @@ class Chat:
                                                  'created': r[4], 'done': r[5], 'ok': r[6], 'mode': r[7], 'error': r[8]}
                                                 for r in rows]})
 
-        return [web.get('/api/wakes', wakes), web.get('/api/chat', poll), web.post('/api/chat/send', send), web.post('/api/chat/new', new), web.post('/api/chat/rename', rename), web.post('/api/chat/invite', invite), web.get('/api/avatar', picture), web.post('/api/avatar/ask', picture_ask),
+        return [web.get('/api/usage', usage), web.get('/api/wakes', wakes), web.get('/api/chat', poll), web.post('/api/chat/send', send), web.post('/api/chat/new', new), web.post('/api/chat/rename', rename), web.post('/api/chat/invite', invite), web.get('/api/avatar', picture), web.post('/api/avatar/ask', picture_ask),
                 web.post('/api/avatar/reset', picture_reset), web.post('/api/chat/fav', fav),
                 web.post('/api/chat/delete', delete), web.post('/api/chat/kick', kick),
                 web.post('/api/chat/agent/delete', agent_delete), web.post('/api/chat/quick', quick),

@@ -6,6 +6,8 @@
   "run": ["{python}", "{dir}/adapter.py", "wake"],
   "install": ["{python}", "{dir}/adapter.py", "install", "{folder}"],
   "remove": ["{python}", "{dir}/adapter.py", "remove", "{folder}"],
+  "usage": ["{python}", "{dir}/adapter.py", "usage"],
+  "title": "Claude Code",
   "seen": "arm: the rewake hook woke an idle session in the VS Code window (2026-12-03) and headless sessions on Claude Code 2.0.50 and 2.1.334 (tools/test_rewake.py); it quits when its session ends. open_prefilled: the link is built and offered in the notification; opening it not seen.",
   "docs": "https://code.claude.com/docs/en/hooks (asyncRewake), https://code.claude.com/docs/en/vs-code (vscode://anthropic.claude-code/open)"
 }
