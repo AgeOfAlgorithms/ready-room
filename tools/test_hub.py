@@ -24,8 +24,10 @@ BASE = dict(os.environ, TURN_TEST='1', TURN_PORT=str(PORT), TURN_DIR=TMP,   # (a
 os.makedirs(os.path.join(TMP, 'claude', 'skills', 'voxel-assets'))            # (one skill for the skills index)
 open(os.path.join(TMP, 'claude', 'skills', 'voxel-assets', 'SKILL.md'), 'w').write(
     '---\nname: voxel-assets\ndescription: build voxel models (.vox) and preview them\n---\n')
-MODS = os.path.join(os.path.dirname(ROOT), 'teardown-mods')        # (for the one Teardown-only extra)
-json.dump({'primary': MODS}, open(os.path.join(TMP, 'config.json'), 'w'))
+MODS = os.path.join(os.path.dirname(ROOT), 'teardown-mods')        # (for the one Teardown-only extra; file_roots:
+                                                                   #  narrower than the default, so the test folder
+                                                                   #  under the user's folder is outside it)
+json.dump({'primary': MODS, 'file_roots': [os.path.dirname(ROOT)]}, open(os.path.join(TMP, 'config.json'), 'w'))
 BASE.pop('HUB_AGENT', None)
 PY = sys.executable
 A, B, C = 'aaaaaaaa-test', 'bbbbbbbb-test', 'cccccccc-test'

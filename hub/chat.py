@@ -100,8 +100,8 @@ class Chat:
             cfg = json.load(open(os.path.join(data, 'config.json')))
         except (OSError, ValueError):
             cfg = {}
-        self.file_roots = cfg.get('file_roots') or [os.path.expanduser('~') if getattr(sys, 'frozen', False)
-                                                    else os.path.dirname(root)]   # (folders the page may show files from)
+        self.file_roots = cfg.get('file_roots') or [os.path.expanduser('~')]    # (folders the page may show pictures and
+                                                    # notes from: the user's own folder - the user's choice, 2026-12-03)
         self.uploads = os.path.join(data, 'uploads')       # (what the user pastes or attaches in the window)
         self.auto_listen = cfg.get('auto_listen', True)       # (the Stop hook asks sessions to keep a listener)
 

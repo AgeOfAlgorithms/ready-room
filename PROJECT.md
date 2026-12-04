@@ -47,7 +47,8 @@ Environment: conda env `hub` (Python 3.12, aiohttp, psutil, pywebview). `tools/*
 `teardown-mods/tools/{turn,hub,hub_hook}.py` only forward here, so that repo's sessions and docs keep working.
 
 `hub/data/config.json`: `folders` (joined folders), `file_roots` (folders the window may show images / documents
-from), `ui` (theme, text size), `primary` (a folder whose subfolders are projects in their own right: their areas
+from; default the user's own folder - the user chose it over Projects only, 2026-12-03 - plus joined folders on other
+drives; a picture an agent links from anywhere else is copied into the uploads), `ui` (theme, text size), `primary` (a folder whose subfolders are projects in their own right: their areas
 go by the subfolder's name; also where the Teardown registry extra looks), `legacy_lock` (the `.testlock` of old
 test runners), `auto_listen` (false: the Stop hook stops asking for a listener).
 Environment knobs: `TURN_PORT` / `TURN_DIR` / `TURN_TEST` (tests), `HUB_CLAUDE_HOME` (where Claude Code's sessions,
