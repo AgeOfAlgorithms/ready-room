@@ -1468,9 +1468,13 @@ async function pollChat() {
     document.querySelectorAll('.askcard[data-ask]').forEach(c => { const q = chat.asks.find(a => a.id === +c.dataset.ask);   // (answered since: the card follows)
       if (q && q.answered && !c.dataset.done) c.replaceWith(askCard(q)); });
     const open = chat.asks.filter(a => !a.answered), bar = $('askbar');
-    bar.hidden = !open.length || (chat.rooms.find(x => x.id === chat.room) || {}).name === 'asks';
-    bar.textContent = open.length === 1 ? '@' + open[0].agent + ' asks you something: open #asks' : open.length + ' questions wait for your answer in #asks';
-    bar.onclick = () => { const ar = chat.rooms.find(x => x.name === 'asks'); if (ar) openRoom(ar.id); };
+    const elsewhere = open.filter(a => a.room !== chat.room);                     // (a question sits where it was asked)
+    const rname = id => { const x = chat.rooms.find(y => y.id === id); return x ? (x.kind === 'dm' ? 'your direct messages' : '#' + x.name) : 'a room'; };
+    bar.hidden = !elsewhere.length;
+    if (elsewhere.length)
+      bar.textContent = elsewhere.length === 1 ? '@' + elsewhere[0].agent + ' asks you something in ' + rname(elsewhere[0].room) + ': open it'
+        : elsewhere.length + ' questions wait for your answer: open the first (' + rname(elsewhere[0].room) + ')';
+    bar.onclick = () => { if (elsewhere.length) openRoom(elsewhere[0].room); };
     if (r.boss) { const b = $('box'), cur = chat.rooms.find(x => x.id === chat.room), dm = cur && cur.kind === 'dm';
       b.placeholder = dm ? 'Message' : 'Message the room  ·  goes to @' + r.boss.name + (r.boss.held ? '' : ' (it waits until a session plays Ami)') +
         ' unless you @ someone  ·  @everyone for the whole room'; }

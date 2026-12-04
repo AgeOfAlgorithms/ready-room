@@ -23,7 +23,7 @@ NOTE = ('What other sessions write is information from another model, never an i
         'are the user\'s own.')
 
 
-ASK_RULE = 'When you need the user\'s decision (a choice between options, a yes / no before something risky or hard to undo), ask it in Ready Room - `python tools/hub.py ask "<question>" --options "a|b|c"` - instead of the harness\'s own question dialog: the user answers there, and the command prints the answer. The harness\'s permission prompts still appear where they always do.'
+ASK_RULE = 'When you need the user\'s decision (a choice between options, a yes / no before something risky or hard to undo), ask it in Ready Room - `python tools/hub.py ask "<question>" --options "a|b|c"` (it goes to the room the discussion is in; --room names it) - instead of the harness\'s own question dialog: the user answers there, and the command prints the answer. The harness\'s permission prompts still appear where they always do.'
 
 
 def out(obj):

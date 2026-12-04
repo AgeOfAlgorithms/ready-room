@@ -435,11 +435,27 @@ class Chat:
         return {'ok': True, 'invited': [self.handle(a) for a in added], 'unknown': unknown}
 
     # -- questions for the user: an agent asks in #asks, the user clicks an answer in the window -----------------------
-    def ask(self, agent, question, options, multi=False, details=''):
-        """-> ask id. The question is posted in #asks as the agent's message; the window shows it as a card."""
+    def ask_room(self, agent, name=None):
+        """where a question goes: the room the agent names, else where the discussion is - the room of the last
+        ping it got (in the last 3 hours) - else #asks (the user: ask where the discussion originates, 2026-12-03)"""
+        if name:
+            r = self.room(name) or self.room('dm:' + str(name).lstrip('#'))
+            if r and not self.is_kicked(r['id'], agent):
+                return r
+        last = self.db.execute('SELECT m.room FROM inbox i JOIN messages m ON m.id=i.msg JOIN rooms r ON r.id=m.room '
+                               "WHERE i.agent=? AND m.ts>? AND r.name NOT IN ('asks', 'schedules') ORDER BY i.id DESC "
+                               'LIMIT 1', (agent, time.time() - 3 * 3600)).fetchone()
+        if last and not self.is_kicked(last[0], agent):
+            r = self.db.execute('SELECT id, name, topic, kind FROM rooms WHERE id=?', (last[0],)).fetchone()
+            return {'id': r[0], 'name': r[1], 'topic': r[2], 'kind': r[3]}
+        return None
+
+    def ask(self, agent, question, options, multi=False, details='', room=None):
+        """-> ask id. The question is posted as the agent's message where the discussion is (ask_room), or in #asks;
+        the window shows it as a card."""
         question = str(question or '').strip()[:1000]
         options = [str(o).strip()[:200] for o in (options or []) if str(o).strip()][:12]
-        room = self.room('asks')
+        room = self.ask_room(agent, room) or self.room('asks')
         if not room:
             self.new_room('system', 'asks', 'Questions the agents ask you: click an answer, or write your own.', [])
             room = self.room('asks')
@@ -913,7 +929,8 @@ class Chat:
         elif op == 'chat.ask':
             if not str(msg.get('question') or '').strip():
                 return await reply({'error': 'ask what?'})
-            aid = self.ask(me, msg['question'], msg.get('options') or [], bool(msg.get('multi')), msg.get('details') or '')
+            aid = self.ask(me, msg['question'], msg.get('options') or [], bool(msg.get('multi')), msg.get('details') or '',
+                           msg.get('room'))
             wait = max(0.0, min(590.0, float(msg.get('wait') or 0)))
             if wait:
                 fut = asyncio.get_running_loop().create_future()

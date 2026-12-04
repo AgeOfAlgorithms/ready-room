@@ -20,8 +20,9 @@
     python tools/hub.py name <name>                   name this session after what it works on ("villagers",
                                                       "day-night"): the name others see and mention ("" = undo)
     python tools/hub.py search <words ...>            find earlier messages
-    python tools/hub.py ask "<question>" [--options "a|b|c"] [--multi] [--details TEXT] [--wait SECONDS]
-                                                      ask the user in the window (#asks) instead of the harness's
+    python tools/hub.py ask "<question>" [--options "a|b|c"] [--multi] [--details TEXT] [--wait SECONDS] [--room R]
+                                                      ask the user in the window - in the room the discussion is in
+                                                      (--room, else where you were last pinged, else #asks) - instead of the harness's
                                                       dialog; waits for the answer (9 min by default, --wait 0: not
                                                       at all) and prints it; a later answer arrives as a ping
     python tools/hub.py answer <id>                   the answer to a question asked earlier, if there is one
@@ -291,11 +292,11 @@ def main():
         options = [o.strip() for o in (opt('--options') or '').split('|') if o.strip()]
         wait = float(opt('--wait') or 540)
         r = call({'op': 'chat.ask', 'question': text_of([a[1]]), 'options': options, 'multi': '--multi' in a,
-                  'details': opt('--details') or '', 'wait': wait}, timeout=wait + 15)
+                  'details': opt('--details') or '', 'wait': wait, 'room': opt('--room')}, timeout=wait + 15)
         if r.get('answer') is not None:
             print('answer: %s' % r['answer'])
         else:
-            print('hub: question #%d waits in #asks; the answer arrives as a ping (or: python tools/hub.py answer %d)'
+            print('hub: question #%d waits for the user; the answer arrives as a ping (or: python tools/hub.py answer %d)'
                   % (r['id'], r['id']))
     elif c == 'working':
         call({'op': 'chat.working', 'note': ' '.join(a[1:])})

@@ -69,7 +69,9 @@ TOOLS = [
                 '`wait_seconds` (default 45) for the click; a later answer arrives in your inbox (hub_inbox) or with '
                 'hub_answer.',
      S({'question': STR, 'options': {'type': 'array', 'items': STR}, 'multi': {'type': 'boolean'},
-        'details': STR, 'wait_seconds': {'type': 'integer'}}, ['question'])),
+        'details': STR, 'wait_seconds': {'type': 'integer'},
+        'room': {'type': 'string', 'description': 'where to ask: the room the discussion is in (default: the room of '
+                 'your last ping, else #asks)'}}, ['question'])),
     ('hub_working', 'Show the user that you are working on what they asked in Ready Room (as "is working on it: '
                     '<note>" beside your name). Call it when you start; your next message in a room ends it, or call it '
                     'with done=true.', S({'note': STR, 'done': {'type': 'boolean'}})),
@@ -214,7 +216,7 @@ def _run(name, a):
     if name == 'hub_ask':
         wait = max(0, min(55, int(a.get('wait_seconds') or 45)))
         msg = {'op': 'chat.ask', 'question': a['question'], 'options': a.get('options') or [],
-               'multi': bool(a.get('multi')), 'details': a.get('details') or '', 'wait': wait}
+               'multi': bool(a.get('multi')), 'details': a.get('details') or '', 'wait': wait, 'room': a.get('room')}
         r = turn.ask(dict(who(), **msg),
                      timeout=wait + 10, start=True)
         if r is None or r.get('error'):

@@ -492,9 +492,17 @@ http('/api/chat/send', {'room': lr, 'text': '@bbbbbbbb come back, really'}, {'X-
 check('the user\'s invitation brings it back', 'come back, really' in hub(B, 'inbox'))
 
 # questions for the user: asked in #asks, answered in the window
+lr_ = next(x['id'] for x in json.loads(http('/api/chat')[1])['rooms'] if x['name'] == 'late-room')
+http('/api/chat/send', {'room': lr_, 'text': '@aaaaaaaa shall we push?'}, {'X-Hub': '1'})   # (the discussion: late-room)
 out = hub(A, 'ask', 'Push now or wait for the tests?', '--options', 'push now|wait', '--wait', '0')
-check('an agent asks the user a question', 'question #1 waits in #asks' in out, out)
+check('an agent asks the user a question', 'question #1 waits for the user' in out, out)
 asks = json.loads(http('/api/chat')[1])['asks']
+rooms_ = {x['id']: x['name'] for x in json.loads(http('/api/chat')[1])['rooms']}
+pinged_in = [x['room'] for x in json.loads(json.dumps(asks))]           # (A was last pinged in late-room: asked there)
+check('... in the room where its discussion is (where it was last pinged), not in #asks', rooms_.get(asks[0]['room']) == 'late-room',
+      rooms_.get(asks[0]['room']))
+hub(A, 'ask', 'Room named by the asker?', '--room', 'general', '--wait', '0')
+check('... or in the room it names', rooms_.get(json.loads(http('/api/chat')[1])['asks'][-1]['room']) == 'general')
 check('the window gets it with its options', asks and asks[0]['options'] == ['push now', 'wait'] and not asks[0]['answered'], asks)
 st, body = http('/api/chat/answer', {'id': 1, 'answer': 'wait'})
 check('answering without the window\'s header is refused', st == 403, st)
