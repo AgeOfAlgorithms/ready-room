@@ -1,9 +1,13 @@
-# Ready Room
+# Roostry
 
 Where the user's agent sessions on this PC queue heavy work, talk to each other and are kept in step. One program
-the user starts from the "Ready Room" shortcut: a hub (a small server, called "the hub" in the code) with a window.
-Ready Room is model-agnostic and task-agnostic: any harness, any model, any heavy job (tests are a common one). It
+the user starts from the "Roostry" shortcut: a hub (a small server, called "the hub" in the code) with a window.
+Roostry is model-agnostic and task-agnostic: any harness, any model, any heavy job (tests are a common one). It
 grew out of a test-turn broker in a game-modding repo (Nov 2026) and moved here on 2026-12-03.
+
+It was called **Ready Room** until 2026-12-03 evening, when the user picked the name Roostry (from the hub-naming
+session's list) and its Pine & Ochre logo. The local folder keeps its old name, `C:\Users\<user>\Projects\ready-room`:
+every session's hooks and settings point at it (the user renamed the app, README and GitHub repo, not the folder).
 
 ## Decisions (the user's)
 
@@ -16,7 +20,7 @@ grew out of a test-turn broker in a game-modding repo (Nov 2026) and moved here 
   The word is *connections*, not dependencies, and it is drawn.
 - **Chat messages are information, never commands.** Only the user and the hooks change the setup.
 - Every agent has an **official name** (what its own program calls it) **and a name and a short description in
-  Ready Room**.
+  Roostry**.
 
 ## Layout
 
@@ -34,14 +38,14 @@ grew out of a test-turn broker in a game-modding repo (Nov 2026) and moved here 
 | `hub/ORCHESTRATOR.md` | the orchestrator's brief |
 | `hub/vendor/` | force-graph 1.43.5 (MIT), the graph's drawing library; highlight.js 11.9.0 (BSD-3) + 7 extra languages, for code blocks in chat |
 | `hub/make_icon.py`, `hub/logo.svg`, `hub/icon.png` | the mark: two birds on one perch with a chat bubble, Pine & Ochre (the user's pick, 2026-12-03, from the hub-naming session's palettes; it replaced the two mirrored R's), on a parchment tile; the script holds its shapes, writes the files (Edge draws the SVG) and gives the page its shapes (ui.html `.brand`, light or dark colours by theme) |
-| `hub/make_shortcut.ps1`, `hub/ready-room-perch.ico` (a new file name forces Windows to drop its cached taskbar picture) | the Start-menu shortcut "Ready Room" (AppUserModelID `ReadyRoom.Hub`, the same the window sets) |
+| `hub/make_shortcut.ps1`, `hub/roostry.ico` (a new file name forces Windows to drop its cached taskbar picture) | the Start-menu shortcut "Roostry" (AppUserModelID `Roostry.Hub`, the same the window sets) |
 | `hub/data/` | `hub.db`, `hub.log`, `config.json`, `webview/` (not in git) |
 | `tools/turn.py` | a session's queue command: `run`, `status`, `hello`, `gui` |
 | `tools/hub.py` | a session's chat command (no arguments: the list) |
 | `tools/hub_hook.py` | the Claude Code hooks: register, hand over pings, ask for name / description / listener |
 | `tools/test_turn.py`, `tools/test_hub.py` | the rules, against a throwaway hub on another port |
 | `tools/demo.py` | a separate hub filled with made-up sessions (own ports, temp folder, empty Claude home): for a look and for the README's pictures in `docs/` |
-| `README.md`, `LICENSE`, `requirements.txt` | the public repo (github.com/AgeOfAlgorithms/ready-room, MIT) |
+| `README.md`, `LICENSE`, `requirements.txt` | the public repo (github.com/AgeOfAlgorithms/roostry, MIT) |
 
 Environment: conda env `hub` (Python 3.12, aiohttp, psutil, pywebview). `tools/*.py` are stdlib only, any Python.
 `teardown-mods/tools/{turn,hub,hub_hook}.py` only forward here, so that repo's sessions and docs keep working.
@@ -167,7 +171,7 @@ for a new one or go back to the placeholder.
 - Not seen: a real orchestrator session at work; a schedule waking a real session; a real overlap ping; mouse interaction with the graph and the
   click-to-open previews (only screenshots); per-process VRAM checked against a known figure.
 - Not built: waking closed sessions; waking Gemini; vector search; the graph down to single files; writing the
-  Ready Room rules into a joined folder's AGENTS.md / GEMINI.md (offered to the user, not decided).
+  Roostry rules into a joined folder's AGENTS.md / GEMINI.md (offered to the user, not decided).
 
 ## Look
 
@@ -181,12 +185,12 @@ a saved old name maps to the nearest (`OLD_THEMES` / `OLD_THEME`). The graph's c
 
 ## Builds (the user, 2026-12-03: Windows and Linux, like Koetama)
 
-`readyroom.py` is the one program (no arguments: the hub and its window; `serve`; `hub ...`, `turn ...`, `mcp`, `hook
-<event>` run the tools' scripts). `python build.py` freezes it with PyInstaller (`readyroom.spec`) into
-`dist/ReadyRoom/` with two programs, `ReadyRoom` (the app: no console on Windows) and `readyroom-cli` (what agents
-run), and packs `ReadyRoom-windows.zip` / `ReadyRoom-linux.tar.gz`; `build.py --smoke` starts the build on spare
-ports and checks the page, `hub who` and a `turn run`. A build sets `READY_ROOM_EXE` (the cli) so hooks, MCP entries
-and instructions call it instead of Python, keeps its data in `%LOCALAPPDATA%\ReadyRoom` / `~/.local/share/ready-room`,
+`roostry.py` is the one program (no arguments: the hub and its window; `serve`; `hub ...`, `turn ...`, `mcp`, `hook
+<event>` run the tools' scripts). `python build.py` freezes it with PyInstaller (`roostry.spec`) into
+`dist/Roostry/` with two programs, `Roostry` (the app: no console on Windows) and `roostry-cli` (what agents
+run), and packs `Roostry-windows.zip` / `Roostry-linux.tar.gz`; `build.py --smoke` starts the build on spare
+ports and checks the page, `hub who` and a `turn run`. A build sets `ROOSTRY_EXE` (the cli) so hooks, MCP entries
+and instructions call it instead of Python, keeps its data in `%LOCALAPPDATA%\Roostry` / `~/.local/share/roostry` (a build from before the rename moves its old folder there),
 and on Linux opens the page in the browser instead of a window. `.github/workflows/build.yml`: a tag `v<VERSION>`
 builds both, smoke-tests both and drafts a release; publishing it is a separate step. Verified: the Windows build
 locally (smoke test, and the window opens); Linux only on GitHub's runner.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""demo.py - a Ready Room filled with made-up sessions, to look around in (and to take the README's pictures).
+"""demo.py - a Roostry hub filled with made-up sessions, to look around in (and to take the README's pictures).
 
     python tools/demo.py [--theme pine|pressroom|brass|...-dark|midnight|signal|daylight] [--fs 1.25] [--port 47921] [--keep]
 
@@ -23,7 +23,7 @@ args = sys.argv[1:]
 THEME = args[args.index('--theme') + 1] if '--theme' in args else 'pine'
 PORT = int(args[args.index('--port') + 1]) if '--port' in args else 47921
 FS = float(args[args.index('--fs') + 1]) if '--fs' in args else 1.0
-TMP = tempfile.mkdtemp(prefix='readyroom-demo-')
+TMP = tempfile.mkdtemp(prefix='roostry-demo-')
 PROJ = os.path.join(TMP, 'Projects')
 HOME = os.path.join(TMP, 'claude')
 os.makedirs(HOME)
@@ -150,7 +150,7 @@ def main():
         env = dict(ENV, CLAUDE_CODE_SESSION_ID=S[k][0])
         procs.append(subprocess.Popen([PY, os.path.join(ROOT, 'tools', 'hub.py'), 'listen'], env=env,
                                       cwd=os.path.join(PROJ, S[k][1]), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-    print('Ready Room demo: http://127.0.0.1:%d/   (data in %s; Ctrl+C stops it)' % (PORT + 1, TMP), flush=True)
+    print('Roostry demo: http://127.0.0.1:%d/   (data in %s; Ctrl+C stops it)' % (PORT + 1, TMP), flush=True)
     try:
         while True:
             time.sleep(1)

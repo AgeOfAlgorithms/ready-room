@@ -1,5 +1,5 @@
 """exeicon.py - the icon of a program on this machine, as a small PNG (the window shows each task with the icon of the
-program it ran, found from the task's processes - nothing about any program is written into Ready Room).
+program it ran, found from the task's processes - nothing about any program is written into Roostry).
 
     png_of(exe, cache_dir) -> path of a PNG, or None when the program has no icon we can read
 

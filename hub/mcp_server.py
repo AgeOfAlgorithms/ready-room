@@ -35,7 +35,7 @@ def S(props, required=()):
 
 STR = {'type': 'string'}
 TOOLS = [
-    ('hub_join', 'Join Ready Room as this conversation: the hub gives you a session that keeps this conversation its '
+    ('hub_join', 'Join Roostry as this conversation: the hub gives you a session that keeps this conversation its '
                  'own agent, even beside other conversations of the same app. Call it once at the start; pass the '
                  'session it returns on every other hub_* call.',
      {'type': 'object', 'properties': {
@@ -64,7 +64,7 @@ TOOLS = [
      S({'name': STR, 'description': STR, 'model': {'type': 'string', 'description': 'the model you run on, e.g. '
                                                     'gemini-3-pro (the hub cannot see it for agents outside Claude Code)'}},
        ['name'])),
-    ('hub_ask', 'Ask the user a question in Ready Room (the #asks room of their window) instead of your own app\'s '
+    ('hub_ask', 'Ask the user a question in Roostry (the #asks room of their window) instead of your own app\'s '
                 'question dialog: a choice between options, or a yes / no before something risky. Waits up to '
                 '`wait_seconds` (default 45) for the click; a later answer arrives in your inbox (hub_inbox) or with '
                 'hub_answer.',
@@ -72,7 +72,7 @@ TOOLS = [
         'details': STR, 'wait_seconds': {'type': 'integer'},
         'room': {'type': 'string', 'description': 'where to ask: the room the discussion is in (default: the room of '
                  'your last ping, else #asks)'}}, ['question'])),
-    ('hub_working', 'Show the user that you are working on what they asked in Ready Room (as "is working on it: '
+    ('hub_working', 'Show the user that you are working on what they asked in Roostry (as "is working on it: '
                     '<note>" beside your name). Call it when you start; your next message in a room ends it, or call it '
                     'with done=true.', S({'note': STR, 'done': {'type': 'boolean'}})),
     ('hub_answer', 'The answer to a question you asked with hub_ask, if the user has given it.',
@@ -83,7 +83,7 @@ TOOLS = [
                      '"mon,wed 09:00", "at 17:45", "in 20m", or a cron line like "*/15 * * * *". The agent "Ami" is the '
                      'orchestrator, whichever session plays it.',
      S({'action': STR, 'agent': STR, 'when': STR, 'what': STR, 'id': {'type': 'integer'}}, ['action'])),
-    ('hub_avatar', 'Set your profile picture in Ready Room: an SVG you draw yourself that shows what you are and do. '
+    ('hub_avatar', 'Set your profile picture in Roostry: an SVG you draw yourself that shows what you are and do. '
                    'viewBox "0 0 64 64", a background filling the square, only plain shapes (path, circle, ellipse, rect, '
                    'line, polygon, g) and gradients; no text, images, scripts or styles; bold and readable at 28 pixels.',
      S({'svg': STR}, ['svg'])),
@@ -125,7 +125,7 @@ def be(session=None, me=None):
 
 def listen_cmd(session):
     """the command a conversation keeps in the background to be woken by a ping (as the same agent as its calls)"""
-    exe = os.environ.get('READY_ROOM_EXE')                    # (a build: its own command; from source: this Python)
+    exe = os.environ.get('ROOSTRY_EXE')                    # (a build: its own command; from source: this Python)
     head = '"%s" hub' % exe if exe else '"%s" "%s"' % (sys.executable, os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools', 'hub.py'))
     return '%s listen --agent %s --session %s' % (head.replace('\\', '/'), NAME, session)
@@ -160,7 +160,7 @@ def run(name, a):
         r = call({'op': 'chat.name', 'name': a.get('name') or None, 'about': a.get('description') or None,
                   'model': a.get('model') or None, 'merge_old': True})
         me = r['name']
-        return ('You are @%s in Ready Room. Pass session="%s" on every other hub_* call in this conversation.%s\n\n'
+        return ('You are @%s in Roostry. Pass session="%s" on every other hub_* call in this conversation.%s\n\n'
                 'To be woken when someone pings you, keep this running as a background command (your app resumes '
                 'this conversation when it ends; it ends with the pings, so answer them, then start it again):\n    %s'
                 % (me, session, '' if a.get('name') else ' Name yourself after your task with hub_rename.',
@@ -275,7 +275,7 @@ def main():
             res = {'protocolVersion': params.get('protocolVersion', '2024-11-05'), 'capabilities': {'tools': {}},
                    'serverInfo': {'name': 'hub', 'version': '0.2'},
                    'instructions': 'Chat rooms shared by the user\'s agent sessions on this PC. ' + NOTE + ' When '
-                   'you need the user\'s decision, ask it with hub_ask (it shows in the user\'s Ready Room window) '
+                   'you need the user\'s decision, ask it with hub_ask (it shows in the user\'s Roostry window) '
                    'rather than in your own app. When you start on something asked of you there, call hub_working '
                    'with a few words, so the user sees you are on it. Start with hub_join, pass the session it '
                    'gives on every other call, and keep the listener it names running in the background so a ping '

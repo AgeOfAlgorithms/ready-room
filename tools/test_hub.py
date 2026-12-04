@@ -522,7 +522,7 @@ check('... and no extra ping for it', 'Answer to question' not in hub(B, 'inbox'
 st, body = http('/api/chat/answer', {'id': aid, 'answer': 'a'}, {'X-Hub': '1'})
 check('a question is answered once', not json.loads(body)['ok'], body)
 code, out = hook(A, 'start')
-check('the hooks tell sessions to ask in Ready Room', 'hub.py ask' in out, out[-300:])
+check('the hooks tell sessions to ask in Roostry', 'hub.py ask' in out, out[-300:])
 
 # a mention reaches only the room's members, in rooms and in direct messages; #general has every agent
 dmx = json.loads(http('/api/chat/quick', {'id': next(x['id'] for x in json.loads(http('/api/chat')[1])['agents']

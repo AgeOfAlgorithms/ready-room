@@ -36,7 +36,7 @@ LINKED = re.compile(r'(?<![\w/:.])(?:file:/{2,3})?(?:[A-Za-z]:[\\/]|/)[^\s"\'<>|
     e[1:] for e in FILE_EXT), re.I)     # (an absolute path to a file of a kind the window shows, with or without file://)
 BOSS_NAME = 'Ami'                     # (after Cher Ami, the WWI carrier pigeon that got the message through)
 OLD_BOSS_NAMES = ('Pip',)
-BOSS_ABOUT = ('Ready Room\'s organiser: in every room, gets what you write without an @, opens rooms, sets schedules and '
+BOSS_ABOUT = ('Roostry\'s organiser: in every room, gets what you write without an @, opens rooms, sets schedules and '
               'keeps the sessions in step.')
 BOSS = 'orchestrator'                 # (where things for the orchestrator wait while nobody holds the role)
 MAX_TEXT = 8000

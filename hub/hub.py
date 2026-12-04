@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """hub.py - the hub: a fair, resource-aware queue for test runs on this PC (phase 1 of hub/PROJECT.md).
 
-    pythonw hub/hub.py --window     the hub and its window (what the "Ready Room" shortcut starts)
+    pythonw hub/hub.py --window     the hub and its window (what the "Roostry" shortcut starts)
     python  hub/hub.py              the hub alone (what tools/turn.py starts when none is up; exits when idle)
 
 Clients are tools/turn.py (`run`, `status`, `hello`): a line of JSON per message on 127.0.0.1:47811. The window and
@@ -52,9 +52,17 @@ def _data_dir():
     if not getattr(sys, 'frozen', False):
         return os.path.join(HERE, 'data')
     if os.name == 'nt':
-        return os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'ReadyRoom')
-    return os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share'),
-                        'ready-room')
+        base, new, old = os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'Roostry', 'ReadyRoom'
+    else:
+        base, new, old = (os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share'),
+                          'roostry', 'ready-room')
+    path = os.path.join(base, new)
+    if not os.path.exists(path) and os.path.isdir(os.path.join(base, old)):   # (a build from before the rename,
+        try:                                                                  #  2026-12-03: its data comes along)
+            os.rename(os.path.join(base, old), path)
+        except OSError:
+            return os.path.join(base, old)
+    return path
 
 
 DATA = _data_dir()
@@ -731,7 +739,7 @@ def make_app(hub):
         return web.FileResponse(os.path.join(HERE, 'ui.html'), headers={'Cache-Control': 'no-store'})
 
     async def icon(_):
-        return web.FileResponse(os.path.join(HERE, 'ready-room-perch.ico'))
+        return web.FileResponse(os.path.join(HERE, 'roostry.ico'))
 
     async def state(_):
         return web.json_response(hub.state(), headers={'Cache-Control': 'no-store'})
@@ -792,7 +800,7 @@ def http_up():
 def window():
     import ctypes
     try:                                                          # (its own taskbar button and icon, not Python's)
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('ReadyRoom.Hub')
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('Roostry.Hub')
     except (AttributeError, OSError):
         pass
 
@@ -820,7 +828,7 @@ def window():
             got = win.create_file_dialog(webview.FOLDER_DIALOG)
             return got[0] if got else None
 
-    win = webview.create_window('Ready Room', 'http://127.0.0.1:%d/' % HTTP, width=1180, height=820,
+    win = webview.create_window('Roostry', 'http://127.0.0.1:%d/' % HTTP, width=1180, height=820,
                                 min_size=(820, 520), js_api=Api(),
                                 background_color={'midnight': '#15171c', 'dark': '#15171c', 'deck': '#161615', 'signal': '#0b1b30',
                                                   'daylight': '#eef0f4', 'light': '#eef0f4', 'pressroom': '#ede6d6',
@@ -834,7 +842,7 @@ def window():
             u = ctypes.windll.user32
             u.LoadImageW.restype = ctypes.c_void_p
             u.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
-            ico = os.path.join(HERE, 'ready-room-perch.ico')
+            ico = os.path.join(HERE, 'roostry.ico')
             hwnd = win.native.Handle.ToInt64()
             for which, size in ((0, 16), (1, 32)):
                 h = u.LoadImageW(None, ico, 1, size, size, 0x10)

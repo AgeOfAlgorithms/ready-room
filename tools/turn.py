@@ -53,9 +53,9 @@ def hub_python(windowed=False):
 
 def start_hub(window=False):
     flags = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0)
-    exe = os.environ.get('READY_ROOM_EXE')                       # (a build: the program itself is the hub)
+    exe = os.environ.get('ROOSTRY_EXE')                       # (a build: the program itself is the hub)
     if exe:
-        cmd = [os.environ.get('READY_ROOM_APP') or exe] if window else [exe, 'serve']
+        cmd = [os.environ.get('ROOSTRY_APP') or exe] if window else [exe, 'serve']
     else:
         cmd = [hub_python(True), HUB] + (['--window'] if window else [])
     args = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,

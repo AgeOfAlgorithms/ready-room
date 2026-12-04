@@ -1,11 +1,11 @@
-# make_shortcut.ps1 - (re)creates the Start-menu shortcut "Ready Room" that starts the hub and its window.
+# make_shortcut.ps1 - (re)creates the Start-menu shortcut "Roostry" that starts the hub and its window.
 #   powershell -ExecutionPolicy Bypass -File hub\make_shortcut.ps1 [-Python C:\path\to\pythonw.exe]
 # Without -Python: a conda env called "hub" if there is one, else the pythonw.exe next to the python on PATH.
 # The shortcut carries the same AppUserModelID the window sets (hub.py), so a taskbar pin keeps the app's icon and
 # the running window sits on the pinned button. Pin it from the Start menu (right-click > Pin to taskbar).
 param([string]$Python = '')
 $ErrorActionPreference = 'Stop'
-$AppId = 'ReadyRoom.Hub'
+$AppId = 'Roostry.Hub'
 $Root = Split-Path -Parent $PSScriptRoot
 $Py = $Python
 if (-not $Py) {
@@ -14,14 +14,14 @@ if (-not $Py) {
     else { $Py = Join-Path (Split-Path (Get-Command python).Source) 'pythonw.exe' }
 }
 $Programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
-$Lnk = Join-Path $Programs 'Ready Room.lnk'
+$Lnk = Join-Path $Programs 'Roostry.lnk'
 
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($Lnk)
 $s.TargetPath = $Py
 $s.Arguments = '"' + (Join-Path $Root 'hub\hub.py') + '" --window'
 $s.WorkingDirectory = $Root
-$s.IconLocation = (Join-Path $Root 'hub\ready-room-perch.ico') + ',0'
-$s.Description = 'Ready Room: where agent sessions queue test runs and talk'
+$s.IconLocation = (Join-Path $Root 'hub\roostry.ico') + ',0'
+$s.Description = 'Roostry: where agent sessions queue test runs and talk'
 $s.Save()
 
 Add-Type -TypeDefinition @'

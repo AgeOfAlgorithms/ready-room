@@ -43,8 +43,8 @@ class Folders:
         json.dump(cfg, open(self.cfg_path, 'w', encoding='utf-8'), indent=2)
 
     def hook_cmd(self, arg):
-        if os.environ.get('READY_ROOM_EXE'):                      # (a build: the program itself runs the hooks)
-            return '"%s" hook %s' % (os.environ['READY_ROOM_EXE'].replace(os.sep, '/'), arg)
+        if os.environ.get('ROOSTRY_EXE'):                      # (a build: the program itself runs the hooks)
+            return '"%s" hook %s' % (os.environ['ROOSTRY_EXE'].replace(os.sep, '/'), arg)
         return 'python "%s" %s' % (os.path.join(self.root, 'tools', 'hub_hook.py').replace(os.sep, '/'), arg)
 
     @staticmethod
@@ -163,7 +163,7 @@ class Folders:
         for label, last in self.hub.db.execute('SELECT label, last FROM sessions WHERE last > ?', (now - 7 * 86400,)):
             seen.setdefault(label.split('/')[0].lower(), []).append(last)
         cfg, out, done = self.cfg(), [], set()
-        for folder in ([] if os.environ.get('READY_ROOM_EXE') else [self.root]) + cfg.get('folders', []):
+        for folder in ([] if os.environ.get('ROOSTRY_EXE') else [self.root]) + cfg.get('folders', []):
             key = os.path.normcase(os.path.abspath(folder))
             if key in done:
                 continue
@@ -185,13 +185,13 @@ class Folders:
 
     def cli_cmd(self):
         """how an agent runs the chat command: the build itself, or python and the script"""
-        if os.environ.get('READY_ROOM_EXE'):
-            return '"%s" hub' % os.environ['READY_ROOM_EXE'].replace(os.sep, '/')
+        if os.environ.get('ROOSTRY_EXE'):
+            return '"%s" hub' % os.environ['ROOSTRY_EXE'].replace(os.sep, '/')
         return 'python ' + os.path.join(self.root, 'tools', 'hub.py').replace(os.sep, '/')
 
     def mcp_entry(self, name):
-        if os.environ.get('READY_ROOM_EXE'):
-            return {'command': os.environ['READY_ROOM_EXE'].replace(os.sep, '/'), 'args': ['mcp'], 'env': {'HUB_AGENT': name}}
+        if os.environ.get('ROOSTRY_EXE'):
+            return {'command': os.environ['ROOSTRY_EXE'].replace(os.sep, '/'), 'args': ['mcp'], 'env': {'HUB_AGENT': name}}
         py = sys.executable.replace('pythonw.exe', 'python.exe').replace(os.sep, '/')
         return {'command': py, 'args': [os.path.join(self.root, 'hub', 'mcp_server.py').replace(os.sep, '/')],
                 'env': {'HUB_AGENT': name}}

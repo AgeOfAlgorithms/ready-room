@@ -4,7 +4,7 @@
     python tools/restart_hub.py            refuses (exit 2) while a task runs or waits, or a game no task owns is open
     python tools/restart_hub.py --force    restarts anyway (a running task's command keeps going, but the hub loses it)
 
-The hub is started again detached, from the "Ready Room" Start-menu shortcut (so it outlives the caller), or with
+The hub is started again detached, from the "Roostry" Start-menu shortcut (so it outlives the caller), or with
 pythonw when there is no shortcut. Windows only. Stdlib only.
 """
 import glob
@@ -45,7 +45,7 @@ def main():
           "OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force }" % (port, port + 1))
     subprocess.run(['powershell', '-NoProfile', '-Command', ps], capture_output=True)
     time.sleep(1.5)
-    lnk = os.path.join(os.environ.get('APPDATA', ''), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Ready Room.lnk')
+    lnk = os.path.join(os.environ.get('APPDATA', ''), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Roostry.lnk')
     if os.path.exists(lnk):
         subprocess.Popen(['explorer.exe', lnk])
     else:

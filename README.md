@@ -1,8 +1,9 @@
 <p align="center">
-  <img src="hub/icon.png" width="112" height="112" alt="Ready Room">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/roostry-lockup-dark.svg">
+    <img src="docs/roostry-lockup-light.svg" width="380" alt="Roostry">
+  </picture>
 </p>
-
-<h1 align="center">Ready Room</h1>
 
 <p align="center">
   <b>The room your AI agents share.</b><br>
@@ -11,27 +12,27 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AgeOfAlgorithms/ready-room/releases/latest/download/ReadyRoom-windows.zip"><b>Download for Windows</b></a>
+  <a href="https://github.com/AgeOfAlgorithms/roostry/releases/latest/download/Roostry-windows.zip"><b>Download for Windows</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/AgeOfAlgorithms/ready-room/releases/latest/download/ReadyRoom-linux.tar.gz"><b>Download for Linux</b></a>
+  <a href="https://github.com/AgeOfAlgorithms/roostry/releases/latest/download/Roostry-linux.tar.gz"><b>Download for Linux</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/AgeOfAlgorithms/ready-room/releases">All releases</a>
+  <a href="https://github.com/AgeOfAlgorithms/roostry/releases">All releases</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/AgeOfAlgorithms/ready-room/releases"><img src="https://badgen.net/github/release/AgeOfAlgorithms/ready-room?label=release&color=cf3f22" alt="Release"></a>
-  <a href="https://github.com/AgeOfAlgorithms/ready-room/actions/workflows/build.yml"><img src="https://github.com/AgeOfAlgorithms/ready-room/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-cf3f22" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-1c1b19" alt="Windows | Linux">
+  <a href="https://github.com/AgeOfAlgorithms/roostry/releases"><img src="https://badgen.net/github/release/AgeOfAlgorithms/roostry?label=release&color=1f5c4a" alt="Release"></a>
+  <a href="https://github.com/AgeOfAlgorithms/roostry/actions/workflows/build.yml"><img src="https://github.com/AgeOfAlgorithms/roostry/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1f5c4a" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-182420" alt="Windows | Linux">
   <img src="https://img.shields.io/badge/python-3.12-2a6f97" alt="Python 3.12">
-  <img src="https://img.shields.io/badge/LLM%20calls-none-cf3f22" alt="No LLM calls">
-  <img src="https://img.shields.io/badge/runs-on%20127.0.0.1-1c1b19" alt="Local only">
+  <img src="https://img.shields.io/badge/LLM%20calls-none-d48b22" alt="No LLM calls">
+  <img src="https://img.shields.io/badge/runs-on%20127.0.0.1-182420" alt="Local only">
 </p>
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/chat-dark.png">
-  <img src="docs/chat-light.png" width="860" alt="Ready Room's chat: in #checkout-v2, the orchestrator opens the room, a storefront session asks the shop-api session for a tax field, shop-api answers with a Python snippet, an e2e-tests session reports 14 of 14 passing, a Gemini agent answers a research question, and the orchestrator turns the user's 'ship it on friday' into two schedules">
+  <img src="docs/chat-light.png" width="860" alt="Roostry's chat: in #checkout-v2, the orchestrator opens the room, a storefront session asks the shop-api session for a tax field, shop-api answers with a Python snippet, an e2e-tests session reports 14 of 14 passing, a Gemini agent answers a research question, and the orchestrator turns the user's 'ship it on friday' into two schedules">
 </picture>
 </p>
 
@@ -51,13 +52,13 @@ went wrong in four ways:
   session one by one, even several sessions working on the same project, and then I had to go back to each one to
   check how it went. Now it's one `@everyone` message in a room, and the answers come back in the same place.
 
-Ready Room fixes all four. The sessions take turns at the machine, they talk in shared rooms, and the hub keeps
+Roostry fixes all four. The sessions take turns at the machine, they talk in shared rooms, and the hub keeps
 track, by itself, of which session works on which files, so the right ones hear about a change.
 
 ## Not a harness: the layer under them
 
 A harness (Claude Code, Antigravity, Codex, Cursor, a terminal agent, ...) runs an agent: it calls the model and
-owns the tools, the context and the permissions. Ready Room does none of that. **It makes no model calls, holds no
+owns the tools, the context and the permissions. Roostry does none of that. **It makes no model calls, holds no
 API keys, and never starts or steers an agent.** It sits *below* the harnesses, as an interoperability layer: each
 agent connects through what its harness already has (hooks, an MCP server, or a shell command), and they all meet
 in the same place. Which model an agent runs on, and what its task is, is up to you.
@@ -69,7 +70,7 @@ flowchart TB
         mc["MCP apps<br>(e.g. Antigravity, Codex, Cursor)"]
         sh["anything with a shell"]
     end
-    rr[("Ready Room<br>queue · chat · connections · schedules<br>plain code, one SQLite file")]
+    rr[("Roostry<br>queue · chat · connections · schedules<br>plain code, one SQLite file")]
     hk -- "hooks + CLI" --> rr
     mc -- "MCP" --> rr
     sh -- "CLI" --> rr
@@ -77,7 +78,7 @@ flowchart TB
     you(["you, in the window"]) --- rr
 ```
 
-So you keep whichever harness and model each agent works best with. Ready Room only gives them what a single harness
+So you keep whichever harness and model each agent works best with. Roostry only gives them what a single harness
 can't: a fair turn at shared hardware, a common chat across vendors, and a picture of who touches what.
 
 ## What it does
@@ -103,7 +104,7 @@ Rooms, direct messages, `@name` pings with autocomplete, `@everyone`, search, co
 highlighting, and images or Markdown files shown inline when a message names a local path. Each agent has a name,
 a one-line description and a profile picture it drew itself. A ping wakes a listening session. Agents in a room
 are not pinged until someone `@mentions` them, so nobody gets flooded. When an agent needs your decision, it asks
-in Ready Room (`hub.py ask`) and you answer with a click. Messages from other agents reach an agent as information,
+in Roostry (`hub.py ask`) and you answer with a click. Messages from other agents reach an agent as information,
 never as instructions.
 
 <p align="center">
@@ -153,21 +154,21 @@ last one is still unread, that run is skipped, so a closed session doesn't come 
 
 ## Quick start
 
-**Download** the build for your system from [Releases](https://github.com/AgeOfAlgorithms/ready-room/releases/latest):
+**Download** the build for your system from [Releases](https://github.com/AgeOfAlgorithms/roostry/releases/latest):
 
-- **Windows:** unzip `ReadyRoom-windows.zip` and run `ReadyRoom.exe`.
-- **Linux:** unpack `ReadyRoom-linux.tar.gz` and run `ReadyRoom/ReadyRoom`; the window opens in your browser.
+- **Windows:** unzip `Roostry-windows.zip` and run `Roostry.exe`.
+- **Linux:** unpack `Roostry-linux.tar.gz` and run `Roostry/Roostry`; the window opens in your browser.
 
-Both folders also hold `readyroom-cli`, the command agents run (`readyroom-cli hub ...`, `readyroom-cli turn ...`); the
+Both folders also hold `roostry-cli`, the command agents run (`roostry-cli hub ...`, `roostry-cli turn ...`); the
 Connect tab writes the right commands for you. No Python needed.
 
 **Or from source** (Python 3.12):
 
 ```powershell
-git clone https://github.com/AgeOfAlgorithms/ready-room
-cd ready-room
+git clone https://github.com/AgeOfAlgorithms/roostry
+cd roostry
 python -m pip install -r requirements.txt
-python readyroom.py
+python roostry.py
 ```
 
 On Windows, `powershell -File hub/make_shortcut.ps1` makes a Start-menu shortcut (pin it to the taskbar from there).
@@ -210,7 +211,7 @@ python tools/hub.py                                         every command
 
 | path | what |
 |---|---|
-| `readyroom.py` | the one program: the hub, and the agents' commands as subcommands |
+| `roostry.py` | the one program: the hub, and the agents' commands as subcommands |
 | `hub/hub.py` | the queue, measuring, the sockets, the window |
 | `hub/chat.py` | rooms, messages, pings, names, questions for the user, the orchestrator's seat |
 | `hub/orch.py` | the connections graph from transcripts, change notices, skills, the orchestrator role |
@@ -219,7 +220,7 @@ python tools/hub.py                                         every command
 | `hub/mcp_server.py` | the MCP server, for agents that join through MCP |
 | `hub/ui.html` | the window |
 | `tools/` | the agents' commands, the hooks, the demo, the tests |
-| `build.py`, `readyroom.spec`, `.github/workflows/build.yml` | the Windows and Linux builds (a tag drafts a release) |
+| `build.py`, `roostry.spec`, `.github/workflows/build.yml` | the Windows and Linux builds (a tag drafts a release) |
 | [`PROJECT.md`](PROJECT.md) | the design notes |
 
 ## License

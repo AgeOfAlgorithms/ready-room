@@ -1,6 +1,6 @@
-# readyroom.spec - PyInstaller recipe for the release builds (python build.py runs it). One folder, two programs:
-# ReadyRoom (the app: no console on Windows) and readyroom-cli (what agents run: prints to the console). The hub's and
-# the tools' scripts travel as files and run from source inside the build (readyroom.py runs them), so their imports
+# roostry.spec - PyInstaller recipe for the release builds (python build.py runs it). One folder, two programs:
+# Roostry (the app: no console on Windows) and roostry-cli (what agents run: prints to the console). The hub's and
+# the tools' scripts travel as files and run from source inside the build (roostry.py runs them), so their imports
 # are listed here for PyInstaller from the files themselves.
 import ast
 import glob
@@ -24,7 +24,7 @@ hidden = sorted(m for m in mods if m.split('.')[0] not in local | {'webview'})
 hidden += collect_submodules('aiohttp') + ['psutil']
 datas = [(f, os.path.dirname(f)) for f in scripts]
 datas += [('hub/ui.html', 'hub'), ('hub/ORCHESTRATOR.md', 'hub'), ('hub/logo.svg', 'hub'), ('hub/ami.png', 'hub'),
-          ('hub/icon.png', 'hub'), ('hub/ready-room-perch.ico', 'hub'), ('hub/vendor', 'hub/vendor'), ('LICENSE', '.')]
+          ('hub/icon.png', 'hub'), ('hub/roostry.ico', 'hub'), ('hub/vendor', 'hub/vendor'), ('LICENSE', '.')]
 binaries = []
 if WIN:                                     # (the window: pywebview on WebView2, through pythonnet)
     d, b, h = collect_all('webview')
@@ -40,10 +40,10 @@ if WIN:                                     # (the window: pywebview on WebView2
         except Exception:
             pass
 
-a = Analysis(['readyroom.py'], pathex=[], binaries=binaries, datas=datas, hiddenimports=hidden,
+a = Analysis(['roostry.py'], pathex=[], binaries=binaries, datas=datas, hiddenimports=hidden,
              excludes=['tkinter'] + ([] if WIN else ['webview']), noarchive=False)
 pyz = PYZ(a.pure)
-icon = 'hub/ready-room-perch.ico' if WIN else None
-app = EXE(pyz, a.scripts, [], exclude_binaries=True, name='ReadyRoom', console=not WIN, icon=icon)
-cli = EXE(pyz, a.scripts, [], exclude_binaries=True, name='readyroom-cli', console=True, icon=icon)
-coll = COLLECT(app, cli, a.binaries, a.datas, name='ReadyRoom')
+icon = 'hub/roostry.ico' if WIN else None
+app = EXE(pyz, a.scripts, [], exclude_binaries=True, name='Roostry', console=not WIN, icon=icon)
+cli = EXE(pyz, a.scripts, [], exclude_binaries=True, name='roostry-cli', console=True, icon=icon)
+coll = COLLECT(app, cli, a.binaries, a.datas, name='Roostry')

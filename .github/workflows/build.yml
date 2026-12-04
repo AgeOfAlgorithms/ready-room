@@ -1,5 +1,5 @@
-# Builds Ready Room on GitHub for Windows (a .zip) and Linux (a .tar.gz), checks that each build starts and answers
-# (build.py --smoke), and keeps them as artifacts for 7 days. A tag v<version> (matching VERSION in readyroom.py)
+# Builds Roostry on GitHub for Windows (a .zip) and Linux (a .tar.gz), checks that each build starts and answers
+# (build.py --smoke), and keeps them as artifacts for 7 days. A tag v<version> (matching VERSION in roostry.py)
 # also makes a DRAFT release with both files and SHA256SUMS.txt: nothing is public until the release is published.
 name: build
 
@@ -24,9 +24,9 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            file: ReadyRoom-windows.zip
+            file: Roostry-windows.zip
           - os: ubuntu-22.04
-            file: ReadyRoom-linux.tar.gz
+            file: Roostry-linux.tar.gz
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -35,13 +35,13 @@ jobs:
           python-version: '3.12'
       - name: Dependencies
         run: python -m pip install -r requirements.txt pyinstaller
-      - name: The version in readyroom.py matches the tag
+      - name: The version in roostry.py matches the tag
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
           want="${GITHUB_REF_NAME#v}"
-          have=$(python -c "import re; print(re.search(r\"VERSION = '([^']+)'\", open('readyroom.py').read()).group(1))")
-          echo "tag $want, readyroom.py $have"
+          have=$(python -c "import re; print(re.search(r\"VERSION = '([^']+)'\", open('roostry.py').read()).group(1))")
+          echo "tag $want, roostry.py $have"
           test "$want" = "$have"
       - name: Build
         run: python build.py
@@ -73,6 +73,6 @@ jobs:
           cd files
           cat *.sha256 > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Ready Room ${GITHUB_REF_NAME#v}" \
-            --notes "Windows: unzip ReadyRoom-windows.zip and run ReadyRoom.exe. Linux: unpack ReadyRoom-linux.tar.gz and run ReadyRoom/ReadyRoom (the window opens in your browser). Agents use readyroom-cli in the same folder; the Connect tab writes the commands for you." \
-            ReadyRoom-windows.zip ReadyRoom-linux.tar.gz SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Roostry ${GITHUB_REF_NAME#v}" \
+            --notes "Windows: unzip Roostry-windows.zip and run Roostry.exe. Linux: unpack Roostry-linux.tar.gz and run Roostry/Roostry (the window opens in your browser). Agents use roostry-cli in the same folder; the Connect tab writes the commands for you." \
+            Roostry-windows.zip Roostry-linux.tar.gz SHA256SUMS.txt
