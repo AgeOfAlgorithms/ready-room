@@ -331,7 +331,11 @@
                            animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
   .askbar { margin: 0 0 8px; padding: 7px 12px; border-radius: 8px; cursor: pointer; background: color-mix(in srgb, var(--acc) 14%, transparent);
-            box-shadow: inset 0 0 0 1px var(--acc); font-size: calc(13px * var(--fs, 1)); }
+            box-shadow: inset 0 0 0 1px var(--acc); font-size: calc(13px * var(--fs, 1)); display: flex; align-items: center; gap: 8px; }
+  .askbar > span { flex: 1; }
+  .stx { background: none; border: 0; padding: 0 3px; margin-right: 2px; border-radius: 5px; color: var(--dim); cursor: pointer;
+         font: inherit; line-height: 1.1; opacity: .45; }
+  .stl:hover .stx, .barx { opacity: 1; } .stx:hover { color: var(--bad); background: var(--panel); }
   .member .kick { display: none; margin-left: 2px; padding: 0 4px; border-radius: 6px; line-height: 1.2; color: var(--dim);
                   background: none; font-size: calc(12px * var(--fs, 1)); }
   .member:hover .kick { display: inline-block; } .member .kick:hover { color: var(--bad); background: var(--panel); }
@@ -1353,8 +1357,8 @@ function ask(title, text, okLabel) {                 // a yes / no question in t
 function askCard(q) {                                // a question an agent asked: buttons for the answer, or a line of your own
   const card = h('div', {class: 'askcard' + (q.answered ? ' done' : '')});
   card.dataset.ask = q.id; card.dataset.done = q.answered ? '1' : '';
-  if (q.answered) { const wd = /^\(withdrawn by the asker/.test(q.answer || '');   // (the asker took it back)
-    card.append(h('div', {class: 'lbl'}, 'Question #' + q.id + ' \u00b7 ' + (wd ? 'withdrawn' : 'answered')),
+  if (q.answered) { const wd = /^\(withdrawn by the asker/.test(q.answer || ''), dm = q.answer === '(dismissed by the user)';
+    card.append(h('div', {class: 'lbl'}, 'Question #' + q.id + ' \u00b7 ' + (wd ? 'withdrawn' : dm ? 'dismissed' : 'answered')),
       h('div', {}, wd ? q.answer.slice(1, -1).replace(/^withdrawn by the asker:?\s*/, '') || 'The agent no longer needs an answer.' : q.answer)); return card; }
   const send = async ans => { const r = await post('/api/chat/answer', {id: q.id, answer: ans}); if (!r.ok) alert(r.error); pollChat(); };
   const picked = new Set();
@@ -1366,7 +1370,8 @@ function askCard(q) {                                // a question an agent aske
   card.append(h('div', {class: 'lbl'}, 'Question #' + q.id + ' from @' + q.agent + (q.multi ? ' \u00b7 pick any, then Send' : '')),
     opts.length ? h('div', {class: 'opts'}, ...opts) : null,
     h('div', {class: 'other'}, other, h('button', {class: 'go', onclick: () => {
-      const v = other.value.trim(); if (q.multi && picked.size) send([...picked].concat(v ? [v] : [])); else if (v) send(v); }}, 'Send')));
+      const v = other.value.trim(); if (q.multi && picked.size) send([...picked].concat(v ? [v] : [])); else if (v) send(v); }}, 'Send'),
+      h('button', {title: 'Close the question without an answer (the agent is told)', onclick: () => send('(dismissed by the user)')}, 'Dismiss')));
   return card;
 }
 function renderMsg(m, roomName) {
@@ -1498,9 +1503,12 @@ async function pollChat() {
     const r = await (await fetch('/api/chat?room=' + (chat.room || '') + '&after=' + chat.last + '&seen=' + seen,
                                  {cache: 'no-store'})).json();
     chat.rooms = r.rooms; chat.agents = r.agents; chat.asks = r.asks || []; refreshPics();
-    const st = (r.status || []).filter(x => x.state !== 'replied'), ty = $('typing');   // (what became of your last message)
+    const stDis = JSON.parse(localStorage.getItem('stdis') || '[]');               // (lines the user closed with ×)
+    const st = (r.status || []).filter(x => x.state !== 'replied' && !stDis.includes(x.name + ':' + x.msg)), ty = $('typing');   // (what became of your requests here)
     ty.hidden = !st.length || chat.searching;
-    put('typing', st, () => st.map(x => h('span', {}, h('b', {}, x.name), ' ',
+    const stClose = x => h('button', {class: 'stx', title: 'Stop showing this', onclick: () => {
+      localStorage.setItem('stdis', JSON.stringify(stDis.concat([x.name + ':' + x.msg]).slice(-300))); pollChat(); }}, '×');
+    put('typing', st, () => st.map(x => h('span', {class: 'stl'}, stClose(x), h('b', {}, x.name), ' ',
       x.state === 'working' ? h('span', {class: 'dots'}, 'is working on it' + (x.note ? ': ' + x.note : '')) :
       x.state === 'seen' ? 'has seen it' :
       x.state === 'waiting' ? 'will get it when a session plays the orchestrator' :
@@ -1508,12 +1516,15 @@ async function pollChat() {
     document.querySelectorAll('.askcard[data-ask]').forEach(c => { const q = chat.asks.find(a => a.id === +c.dataset.ask);   // (answered since: the card follows)
       if (q && q.answered && !c.dataset.done) c.replaceWith(askCard(q)); });
     const open = chat.asks.filter(a => !a.answered), bar = $('askbar');
-    const elsewhere = open.filter(a => a.room !== chat.room);                     // (a question sits where it was asked)
+    const askDis = JSON.parse(localStorage.getItem('askdis') || '[]');            // (questions the user hid from the bar)
+    const elsewhere = open.filter(a => a.room !== chat.room && !askDis.includes(a.id));   // (a question sits where it was asked)
     const rname = id => { const x = chat.rooms.find(y => y.id === id); return x ? (x.kind === 'dm' ? 'your direct messages' : '#' + x.name) : 'a room'; };
     bar.hidden = !elsewhere.length;
     if (elsewhere.length)
-      bar.textContent = elsewhere.length === 1 ? '@' + elsewhere[0].agent + ' asks you something in ' + rname(elsewhere[0].room) + ': open it'
-        : elsewhere.length + ' questions wait for your answer: open the first (' + rname(elsewhere[0].room) + ')';
+      bar.replaceChildren(h('span', {}, elsewhere.length === 1 ? '@' + elsewhere[0].agent + ' asks you something in ' + rname(elsewhere[0].room) + ': open it'
+        : elsewhere.length + ' questions wait for your answer: open the first (' + rname(elsewhere[0].room) + ')'),
+        h('button', {class: 'stx barx', title: 'Hide this (until a new question comes)', onclick: e => { e.stopPropagation();
+          localStorage.setItem('askdis', JSON.stringify(askDis.concat(elsewhere.map(a => a.id)).slice(-300))); pollChat(); }}, '×'));
     bar.onclick = () => { if (elsewhere.length) openRoom(elsewhere[0].room); };
     if (r.boss) { const b = $('box'), cur = chat.rooms.find(x => x.id === chat.room), dm = cur && cur.kind === 'dm';
       b.placeholder = dm ? 'Message' : 'Message the room  ·  goes to @' + r.boss.name + (r.boss.held ? '' : ' (it waits until a session plays Ami)') +

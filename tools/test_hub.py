@@ -533,6 +533,13 @@ out = hub(A, 'withdraw', str(wid), 'plan dropped')
 q_ = next(x for x in json.loads(http('/api/chat')[1])['asks'] if x['id'] == wid)
 check('the asker withdraws its question: the card shows it closed', 'withdrawn' in out and q_['answered']
       and 'withdrawn by the asker: plan dropped' in q_['answer'], (out, q_))
+hub(A, 'inbox')
+hub(A, 'ask', 'Dismiss me?', '--options', 'yes|no', '--wait', '0')
+did = json.loads(http('/api/chat')[1])['asks'][-1]['id']
+http('/api/chat/answer', {'id': did, 'answer': '(dismissed by the user)'}, {'X-Hub': '1'})
+q_ = next(x for x in json.loads(http('/api/chat')[1])['asks'] if x['id'] == did)
+check('the user dismisses a question: it closes and the asker hears of it', q_['answered']
+      and 'dismissed by the user' in hub(A, 'inbox'), q_)
 sys.path.insert(0, os.path.join(ROOT, 'hub'))
 from folders import yaml_with_hub  # noqa: E402
 yo = yaml_with_hub('models: []\nmcpServers:\n- name: hub\n  command: old\n- name: other\n  command: npx\n',
@@ -579,6 +586,24 @@ subprocess.run([PY, HUBCLI, 'say', 'late-room', 'looked: fine'], env=dict(BASE, 
                capture_output=True, text=True, timeout=30)
 stt = [x for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status'] if x['name'] == 'gemini-highlight-shorts']
 check('... and its reply ends it', stt and stt[0]['state'] == 'replied', stt)
+
+# the progress line accumulates: a message to another agent does not hide the first agent's line
+before = {x['name'] for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status'] if x['state'] != 'replied'}
+http('/api/chat/send', {'room': lr2, 'text': '@bbbbbbbb first job'}, {'X-Hub': '1'})
+http('/api/chat/send', {'room': lr2, 'text': '@gemini-highlight-shorts second job'}, {'X-Hub': '1'})
+stt = {x['name']: x['state'] for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status']}
+bname = next((n for n in stt if n not in before and n != 'gemini-highlight-shorts'), None)   # (B goes by a name the tests gave it)
+check('two messages to two agents: both show their progress', stt.get(bname) == 'delivered'
+      and stt.get('gemini-highlight-shorts') not in (None, 'replied'), stt)
+hub(B, 'inbox')
+hub(B, 'say', 'late-room', 'first job done')
+stt = {x['name']: x['state'] for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status']}
+check('... an agent that replied to an earlier message drops off, the other stays', bname not in stt
+      and stt.get('gemini-highlight-shorts') not in (None, 'replied'), stt)
+st_ = json.loads(http('/api/chat?room=%d' % lr2)[1])['status']
+check('... each line names the message it is about (for the window\'s x)', all(isinstance(x.get('msg'), int) for x in st_), st_)
+subprocess.run([PY, HUBCLI, 'say', 'late-room', 'second done'], env=dict(BASE, HUB_AGENT='gemini-highlight-shorts'),
+               capture_output=True, text=True, timeout=30)
 
 # a session with a task in the queue counts as working - shown where the user's message asked it, and nowhere else
 http('/api/chat/send', {'room': lr2, 'text': '@aaaaaaaa run the long test'}, {'X-Hub': '1'})

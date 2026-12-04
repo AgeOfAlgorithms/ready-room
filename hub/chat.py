@@ -302,18 +302,29 @@ class Chat:
         a = orch.active.get(agent, 0) if orch else 0
         return now - a < 12 and a > ended + 1.5, ''
 
+    STATUS_KEEP = 12 * 3600                    # (an unanswered request stays on the bar this long at most)
+
     def message_status(self, room_id):
-        """what became of the user's last message in a room, per agent it pinged: delivered, seen, working, replied"""
-        m = self.db.execute("SELECT id, ts FROM messages WHERE room=? AND author='user' ORDER BY id DESC LIMIT 1",
-                            (room_id,)).fetchone()
-        if not m or time.time() - m[1] > 1800:
-            return []                                          # (only the agents the user's last message here asked)
-        out, boss, seen = [], self.boss(), set()
-        for agent, read in self.db.execute('SELECT agent, read FROM inbox WHERE msg=? ORDER BY id', (m[0],)).fetchall():
-            seen.add(agent)
+        """what became of the user's requests in a room, per agent they pinged: delivered, seen, working, replied.
+        It accumulates (the user, 2026-12-03): every agent that still owes an answer to one of the user's messages
+        here keeps its line until it replies (or STATUS_KEEP passes); 'replied' shows only for the latest message."""
+        ids = [r[0] for r in self.db.execute("SELECT id FROM messages WHERE room=? AND author='user' AND ts>? ORDER BY id",
+                                             (room_id, time.time() - self.STATUS_KEEP))]
+        if not ids:
+            return []
+        latest_user = ids[-1]
+        rows = self.db.execute('SELECT agent, MAX(msg) FROM inbox WHERE msg IN (%s) GROUP BY agent ORDER BY MAX(msg)'
+                               % ','.join('?' * len(ids)), ids).fetchall()
+        out, boss = [], self.boss()
+        for agent, mid in rows:
+            read = self.db.execute('SELECT read FROM inbox WHERE agent=? AND msg=? ORDER BY id DESC LIMIT 1',
+                                   (agent, mid)).fetchone()[0]
+            m = (mid,)
             who = [agent] + ([BOSS] if agent == boss and agent != BOSS else [])
             replied = self.db.execute('SELECT 1 FROM messages WHERE room=? AND id>? AND author IN (%s)' % ','.join('?' * len(who)),
                                       [room_id, m[0]] + who).fetchone()
+            if replied and mid != latest_user and not (self.working(agent) and str(agent)[:4] != 'ext:'):
+                continue                                       # (an older request it answered: settled, off the bar)
             latest = self.db.execute("SELECT MAX(m.id) FROM inbox i JOIN messages m ON m.id=i.msg WHERE i.agent=? AND "
                                      "m.author='user'", (agent,)).fetchone()[0]
             on_this = latest == m[0]                           # (it works on the user's latest request to it: only there)
@@ -324,7 +335,7 @@ class Chat:
                 busy = bool(d and time.time() - d[0] < 600)
             state = ('working' if on_this and busy else 'replied' if replied else 'seen' if read
                      else 'waiting' if agent == BOSS else 'delivered')
-            out.append({'name': self.handle(agent), 'state': state, 'listening': bool(self.listeners.get(agent)),
+            out.append({'name': self.handle(agent), 'state': state, 'msg': mid, 'listening': bool(self.listeners.get(agent)),
                         'note': self.working_note(agent)[1] if state == 'working' else '',
                         'open': agent == BOSS or not agent.startswith(('ext:',)) and agent[:8] in self.hub.names()
                         or agent.startswith('ext:')})
