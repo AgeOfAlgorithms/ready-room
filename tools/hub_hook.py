@@ -81,6 +81,21 @@ def interactive(sid):
     return False
 
 
+def armed(cwd):
+    """does this folder's Claude Code settings arm a listener at every turn end (the rewake Stop hook)?"""
+    d = os.path.abspath(cwd or '.')
+    while True:
+        for name in ('settings.local.json', 'settings.json'):
+            try:
+                if 'listen --rewake' in open(os.path.join(d, '.claude', name), encoding='utf-8').read():
+                    return True
+            except OSError:
+                pass
+        if os.path.dirname(d) == d:
+            return False
+        d = os.path.dirname(d)
+
+
 def main():
     event = sys.argv[1] if len(sys.argv) > 1 else ''
     try:
@@ -110,8 +125,10 @@ def main():
         text += missing(st, ' Once you know what this session works on, ')
         if st['unread']:
             text += ' %d unread ping(s) wait: `python tools/hub.py inbox`.' % st['unread']
-        text += (' Keep `python tools/hub.py listen` running as a background command so a ping wakes this session. '
-                 + NOTE + ' ' + ASK_RULE)
+        text += ((' The hooks of this folder keep the session wakeable by themselves: at the end of every turn they arm a '
+                  'listener, and a ping starts your next turn (no background `hub.py listen` needed). ') if armed(os.getcwd())
+                 else ' Keep `python tools/hub.py listen` running as a background command so a ping wakes this session. ')
+        text += NOTE + ' ' + ASK_RULE
         context('SessionStart', text)
     if event == 'prompt' and items:
         context('UserPromptSubmit', 'Pings from the hub\'s chat since your last turn (%s Answer in the room with '
@@ -125,6 +142,8 @@ def main():
                 'plain shapes and gradients only, no text) that shows what it is and does. Write it to a file in your '
                 'scratchpad and run `python tools/hub.py avatar <file.svg>` (`python tools/hub.py avatar --help` has '
                 'the rules). Keep it small; do not spend long on it.')
+        if armed(os.getcwd()):                                 # (the rewake hook arms it as this turn ends)
+            st['listening'] = True
         if not st['listening'] and st.get('auto_listen', True):
             time.sleep(2.5)                                    # (a listener just started, or reconnecting after the
             again = turn.ask({'op': 'chat.state', 'agent': agent, 'label': label}, timeout=1.0)   # hub restarted)

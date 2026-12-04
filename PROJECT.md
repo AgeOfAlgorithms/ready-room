@@ -183,6 +183,10 @@ for any agent using `hub.py`. Adapters (agreed with gemini-wake-research and Ami
   `vscode://anthropic.claude-code/open?session=&prompt=` link (fills the message in, does not send it).
   SessionStart is not used: an asyncRewake hook there held the session's start until it ended on Claude Code 2.0.50
   (not on 2.1.334). `/api/wakes` lists the last requests and what came of them.
+- The rewake hook is the fourth hub hook in every joined folder (the user, 2026-12-03, after it was seen working in
+  the VS Code window): joining installs it, the hub adds it to folders that joined earlier when it starts
+  (`Folders.upgrade`), removing takes it out. Sessions there are told they need no background `listen`, and the Stop
+  hook stops asking for one. A session that still has an old background listener is woken once, through the hook.
 
 ## Verified / not
 

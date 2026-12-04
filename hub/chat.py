@@ -740,10 +740,15 @@ class Chat:
     def ping(self, agent, msg_id, why):
         self.db.execute('INSERT INTO inbox (agent, msg, why) VALUES (?,?,?)', (agent, msg_id, why))
         heard = False
-        for fut in self.listeners.pop(agent, set()):
-            if not fut.done():
-                fut.set_result(True)
-                heard = True
+        hookf = self.hook_listener.get(agent)
+        if hookf and not hookf.done():                 # (a hook-armed listener wakes the session: an older background
+            hookf.set_result(True)                     #  `listen` of the same session stays waiting - two would wake
+            heard = True                               #  it twice)
+        else:
+            for fut in self.listeners.pop(agent, set()):
+                if not fut.done():
+                    fut.set_result(True)
+                    heard = True
         if not heard and getattr(self, 'waker', None):         # (nobody listening: its harness adapter may wake it)
             self.waker.on_ping(agent, msg_id, why)
 

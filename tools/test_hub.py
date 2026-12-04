@@ -669,13 +669,18 @@ check('adding a folder without the window\'s header is refused', st == 403, st)
 st, body = http('/api/folders/add', {'path': proj}, {'X-Hub': '1'})
 d = json.load(open(os.path.join(proj, '.claude', 'settings.local.json')))
 check('adding a folder installs the three hooks and keeps what was there', json.loads(body)['ok']
-      and all('hub_hook.py' in d['hooks'][e][-1]['hooks'][0]['command'] for e in ('SessionStart', 'UserPromptSubmit', 'Stop'))
+      and all(any('hub_hook.py' in g['hooks'][0]['command'] for g in d['hooks'][e]) for e in ('SessionStart', 'UserPromptSubmit', 'Stop'))
       and d['hooks']['Stop'][0]['hooks'][0]['command'] == 'echo mine' and d['permissions']['allow'] == ['Read'], d)
+rw = [h for g in d['hooks']['Stop'] for h in g['hooks'] if 'listen --rewake' in h['command']]
+check('... and the rewake hook that keeps its sessions wakeable (asyncRewake, at every turn end)',
+      len(rw) == 1 and rw[0].get('asyncRewake') is True and rw[0]['timeout'] >= 3600, d['hooks']['Stop'])
 check('... and keeps the file out of git', '.claude/settings.local.json' in open(os.path.join(proj, '.git', 'info', 'exclude')).read())
 r = subprocess.run(d['hooks']['SessionStart'][-1]['hooks'][0]['command'], shell=True, env=BASE, capture_output=True,
                    text=True, input=json.dumps({'session_id': 'eeeeeeee-test', 'cwd': proj}), timeout=30)
 check('the installed command works from that folder, with an absolute path to the hub\'s command',
       r.returncode == 0 and 'tools/hub.py' in r.stdout and '`python tools/hub.py' not in r.stdout, r.stdout + r.stderr)
+check('... and tells the session it is wakeable by itself (no background listener to keep)',
+      'wakeable by themselves' in r.stdout and 'Keep `' not in r.stdout, r.stdout[-400:])
 st, body = http('/api/folders')
 fl = {f['name']: f for f in json.loads(body)['folders']}
 check('the folder is listed with its hooks', fl.get('some project', {}).get('hooks') is True and fl[os.path.basename(ROOT)]['home'], fl)
@@ -685,6 +690,40 @@ st, body = http('/api/folders/remove', {'path': proj}, {'X-Hub': '1'})
 d = json.load(open(os.path.join(proj, '.claude', 'settings.local.json')))
 check('removing takes out only the hub\'s hooks', json.loads(body)['ok'] and d['hooks'] == {'Stop': [{'hooks': [
     {'type': 'command', 'command': 'echo mine'}]}]} and d['permissions']['allow'] == ['Read'], d)
+
+# a folder that joined before the rewake hook existed gets it when the hub starts (Folders.upgrade)
+from folders import Folders  # noqa: E402
+old_proj, fdata = os.path.join(TMP, 'old project'), os.path.join(TMP, 'fdata')
+os.makedirs(os.path.join(old_proj, '.claude')), os.makedirs(fdata)
+json.dump({'hooks': {ev: [{'hooks': [{'type': 'command', 'command': 'python "x/tools/hub_hook.py" ' + a, 'timeout': 5}]}]
+                     for ev, a in (('SessionStart', 'start'), ('UserPromptSubmit', 'prompt'), ('Stop', 'stop'))}},
+          open(os.path.join(old_proj, '.claude', 'settings.local.json'), 'w'))
+json.dump({'folders': [old_proj]}, open(os.path.join(fdata, 'config.json'), 'w'))
+Folders(None, ROOT, fdata).upgrade()
+Folders(None, ROOT, fdata).upgrade()
+d = json.load(open(os.path.join(old_proj, '.claude', 'settings.local.json')))
+check('a folder that joined earlier gets the rewake hook when the hub starts, once', sum(
+    'listen --rewake' in h['command'] for g in d['hooks']['Stop'] for h in g['hooks']) == 1 and len(d['hooks']['Stop']) == 2, d)
+
+# a session with a hook-armed listener and an old background one: the ping wakes it once, through the hook
+bg = subprocess.Popen([PY, HUBCLI, 'listen', '--minutes', '1'], env=dict(BASE, CLAUDE_CODE_SESSION_ID='nnnnnnnn-test'),
+                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+hk = subprocess.Popen([PY, HUBCLI, 'listen', '--rewake', '--minutes', '1'], env=BASE, stdin=subprocess.PIPE,
+                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+hk.stdin.write(json.dumps({'session_id': 'nnnnnnnn-test'}))
+hk.stdin.close()
+time.sleep(3)
+hub(A, 'dm', 'nnnnnnnn', 'one wake only')
+try:
+    hk_err = hk.communicate(timeout=15)[1]
+except subprocess.TimeoutExpired:
+    hk.kill()
+    hk_err = 'TIMEOUT'
+time.sleep(1)
+check('a hook-armed listener gets the ping (exit 2, the pings on stderr)', hk.returncode == 2 and 'one wake only' in hk_err,
+      (hk.returncode, hk_err[-300:]))
+check('... and the old background listener of that session stays waiting (no second wake)', bg.poll() is None)
+bg.kill()
 
 # waking an agent nobody listens for: the core writes a wake request, the harness's adapter answers (wake.py)
 def wakes():
