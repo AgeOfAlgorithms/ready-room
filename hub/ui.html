@@ -1781,6 +1781,7 @@ function wakeText(a) {
   if (w.includes('wake_open')) return now + 'Its adapter wakes it while it is open' + hn + '.' + closed;
   if (w.includes('wake_closed')) return now + 'Its adapter wakes it, open or closed' + hn + '.';
   if (w.includes('open_prefilled')) return now + 'Not woken automatically' + hn + ': a notification offers to open it with the message filled in.';
+  if (w.includes('open')) return now + 'Not woken automatically' + hn + ': a notification offers to open it.';
   return now + 'Notification only' + (a.harness ? ': no adapter for ' + a.harness + ' yet' : ': its harness is not known') + '. It sees the message at its next turn.';
 }
 function renameAgent(a) {

@@ -16,11 +16,13 @@ your own. Copy `_template/` to start; folders starting with `_` are never used. 
 | `harness` | the label agents of this harness carry: the MCP client's `clientInfo.name`, `claude-code` for Claude Code's hooks, or `HUB_HARNESS` for agents that use `hub.py` |
 | `match` | more labels it answers for (optional) |
 | `kind` | `push`: Roostry runs it for each request. `pull`: a bridge that the harness itself has to start connects to Roostry and takes the requests |
-| `can` | what it can do: `arm` (the harness keeps a listener armed, so wakes are rare), `wake_open` (wakes an open idle session), `wake_closed` (wakes or resumes a closed one), `open_prefilled` (opens the session with the message filled in, not sent). Empty = notification only |
+| `can` | what it can do: `arm` (the harness keeps a listener armed, so wakes are rare), `wake_open` (wakes an open idle session), `wake_closed` (wakes or resumes a closed one), `open_prefilled` (opens the session, or a new chat, with the message filled in, not sent), `open` (opens the session, nothing filled in). Empty = notification only |
+| `unattended` | `true` if it starts a turn with nobody watching (the session then runs tools with its usual permissions), or a list of the capabilities that do. Those are used only for harnesses the user allowed: `"wake_unattended": ["<harness>", ...]` in Roostry's `config.json`. A push adapter is told with `ROOSTRY_UNATTENDED=1` or `0` |
 | `run` | push: the command for one request |
 | `listen` | pull: the command that starts its bridge (the harness starts it; the docs say how) |
 | `install` / `remove` | optional: what it adds to a folder that joins Roostry, and takes out again (`{folder}`); idempotent |
 | `seen` / `docs` | what was seen working, and what is only from documentation |
+| `test_session` | optional: a sample conversation id in the harness's own format, for `tools/test_adapter.py` |
 
 In commands, `{python}` is Roostry's Python (a build runs the script with its own command), `{dir}` the adapter's
 folder, `{folder}` the folder being joined or removed.
@@ -40,13 +42,16 @@ Code's session id). Check it before using it.
 ## The answer
 
 - push: print one JSON line on stdout: `{"ok": true, "mode": "wake_closed"}`. On failure:
-  `{"ok": false, "error": "why"}`. `open_prefilled` adds `"open": "<link>"`, which the notification offers as a button.
+  `{"ok": false, "error": "why"}`. `open_prefilled` and `open` add `"open": "<link>"`, which the notification offers
+  as a button.
 - pull: `hub.py wake-listen --harness <harness> --can a,b` prints each request as one JSON line, for as long as it
   runs (it reconnects after a hub restart). Answer each within 10 s:
   `hub.py wake-ack <wake_id> ok|fail <mode> [error] [--open <link>]`.
 
 ## Rules
 
+- `ROOSTRY_HUB_CLI` is the path of Roostry's `tools/hub.py` (set by the hub and by the test; in a build use
+  `ROOSTRY_EXE hub`); a pull bridge the harness starts may need it in its own environment.
 - `ROOSTRY_ADAPTER_DRY=1` in the environment: do everything except the harness action, and answer as if it worked
   (`tools/test_adapter.py` sets it).
 - Wake only with what the user approved for that harness. Resuming closed sessions unattended (they run tools with

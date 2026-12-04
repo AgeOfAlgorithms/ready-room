@@ -10,6 +10,10 @@ with an `adapter.json` manifest; adapters/ADAPTERS.md is the contract and adapte
      "run": ["{python}", "{dir}/adapter.py", "wake"],         push: one wake request on stdin, one answer line out
      "listen": ["{python}", "{dir}/adapter.py", "listen"],    pull: how its bridge is started (by the harness)
      "install": [... "install", "{folder}"], "remove": [... "remove", "{folder}"],   optional: a joined folder
+     "unattended": true | [...],          starts a turn with nobody watching (true: all it does; a list: those
+                                          capabilities): only for harnesses the user allowed (config.json
+                                          "wake_unattended": [harness, ...]); the adapter is told by
+                                          ROOSTRY_UNATTENDED=1 / 0
      "seen": "...", "docs": "..."}        what was seen working, what is only from documentation
 
 `{python}` is this Python (a build: its own command with `run`), `{dir}` the adapter's folder, `{folder}` a folder
@@ -21,7 +25,7 @@ import os
 import subprocess
 import sys
 
-CAN = ('arm', 'wake_open', 'wake_closed', 'open_prefilled')
+CAN = ('arm', 'wake_open', 'wake_closed', 'open_prefilled', 'open')
 
 
 def roots(root, data):
@@ -44,6 +48,24 @@ def load(dirs):
             spec['_dir'] = os.path.dirname(f)
             out[spec['harness']] = spec
     return list(out.values())
+
+
+def yes(spec, cfg):
+    """has the user allowed this harness to be woken unattended?"""
+    return spec['harness'] in (cfg.get('wake_unattended') or [])
+
+
+def allowed(spec, cfg):
+    """may this adapter be used at all? (unattended: true needs the user's yes; a list only limits what it can do)"""
+    return spec.get('unattended') is not True or yes(spec, cfg)
+
+
+def can(spec, cfg):
+    """what it may do here: without the user's yes, not the unattended capabilities"""
+    if not allowed(spec, cfg):
+        return []
+    u = spec.get('unattended')
+    return [c for c in spec.get('can') or [] if yes(spec, cfg) or not (isinstance(u, list) and c in u)]
 
 
 def find(dirs, harness):

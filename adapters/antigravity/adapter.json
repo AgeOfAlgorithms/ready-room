@@ -1,0 +1,17 @@
+{
+  "harness": "antigravity-client",
+  "match": [],
+  "kind": "pull",
+  "can": [
+    "wake_open",
+    "wake_closed"
+  ],
+  "unattended": true,
+  "listen": [
+    "{python}",
+    "{dir}/adapter.py",
+    "listen"
+  ],
+  "seen": "agentapi send-message woke an open idle conversation, a closed one, and a closed one after an Antigravity restart, run by hand from an Antigravity shell (2026-12-03, gemini-wake-research). This adapter's bridge: only tools/test_adapter.py (dry; a pull bridge finds hub.py there through ROOSTRY_HUB_CLI). Not seen: the bridge started by Antigravity as a plugin sidecar; a global sidecar never started on this PC.",
+  "docs": "https://antigravity.google/docs/sidecars.md (plugin sidecars, config.json sidecars.<id>.enabled, agentapi send-message; 'Available on: Antigravity App'), https://antigravity.google/docs/plugins.md"
+}

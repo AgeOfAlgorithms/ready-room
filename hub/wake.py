@@ -54,6 +54,7 @@ class Wake:
         except (OSError, ValueError):
             cfg = {}
         self.notify_on = cfg.get('wake_notify', True)
+        self.cfg_path = os.path.join(data, 'config.json')
         self.db.executescript('''
             CREATE TABLE IF NOT EXISTS wakes (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT, harness TEXT,
                 room INT, sender TEXT, reason TEXT, msg_ids TEXT, created REAL, done REAL, ok INT, mode TEXT,
@@ -121,11 +122,14 @@ class Wake:
         res = await self.to_adapter(req)
         ok, mode = bool(res.get('ok')), str(res.get('mode') or '')
         self.finish(wid, ok, mode or ('failed' if not ok else ''), res.get('error'))
-        if not ok or mode in ('open_prefilled', ''):
+        if not ok or mode in ('open_prefilled', 'open', ''):
             self.notify(req, res.get('open') if ok else None)
 
     async def to_adapter(self, req):
         spec = adapters.find(self.dirs, req['harness'])
+        if spec and not adapters.allowed(spec, self.cfg()):
+            return {'ok': False, 'error': 'waking %s sessions unattended is not allowed (config: wake_unattended)'
+                    % spec['harness']}
         subs = list(self.subs.get(req['harness'], [])) or (list(self.subs.get(spec['harness'], [])) if spec else [])
         if subs:                                                       # (pull: a connected bridge)
             fut = asyncio.get_running_loop().create_future()
@@ -143,8 +147,9 @@ class Wake:
         if not cmd:
             return {'ok': False, 'error': ('no connected adapter for %r' if spec else 'no adapter for %r') % req['harness']}
         try:
+            env = dict(os.environ, ROOSTRY_UNATTENDED='1' if adapters.yes(spec, self.cfg()) else '0')
             p = await asyncio.create_subprocess_exec(*cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                                     stderr=subprocess.PIPE, cwd=spec['_dir'],
+                                                     stderr=subprocess.PIPE, cwd=spec['_dir'], env=env,
                                                      **({'creationflags': 0x08000000} if os.name == 'nt' else {}))
             out, err = await asyncio.wait_for(p.communicate(json.dumps(req).encode()), ACK_SECS * 2)
             lines = [x for x in out.decode('utf-8', 'replace').splitlines() if x.strip()]
@@ -152,16 +157,29 @@ class Wake:
         except Exception as e:
             return {'ok': False, 'error': 'adapter %s: %s' % (req['harness'], e)}
 
+    def cfg(self):
+        try:
+            return json.load(open(self.cfg_path, encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+
+    def usable(self, harness):
+        """the adapter for a harness, if it may be used (an unattended one only with the user's yes)"""
+        spec = adapters.find(self.dirs, harness)
+        return spec if spec and adapters.allowed(spec, self.cfg()) else None
+
     def can(self, harness):
         """what waking an agent of this harness can do (the window shows it): a connected pull adapter's own word,
         else the manifest's; [] = notification only"""
-        subs = self.subs.get(harness) or []
         spec = adapters.find(self.dirs, harness)
+        if spec and not adapters.allowed(spec, self.cfg()):
+            return [], False
+        subs = self.subs.get(harness) or []
         if not subs and spec:
             subs = self.subs.get(spec['harness']) or []
         if subs:
             return sorted({c for _, cn in subs for c in cn}), True
-        return list((spec or {}).get('can') or []) if spec and spec.get('kind', 'push') == 'push' else [], False
+        return adapters.can(spec, self.cfg()) if spec and spec.get('kind', 'push') == 'push' else [], False
 
     def finish(self, wid, ok, mode, error=None):
         self.db.execute('UPDATE wakes SET done=?, ok=?, mode=?, error=? WHERE id=?',

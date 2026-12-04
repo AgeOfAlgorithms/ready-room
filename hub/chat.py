@@ -875,7 +875,8 @@ class Chat:
             writer.write((json.dumps(obj) + '\n').encode())
             await writer.drain()
         op = msg.get('op')
-        me = self.identify(msg)
+        me = None if op in ('chat.wake_listen', 'chat.wake_ack') else self.identify(msg)   # (an adapter's bridge is
+                                                                                           #  no agent: not listed)
         if msg.get('handle'):                                  # (an outside agent's text: undo UTF-8 read as cp1252)
             for k in ('text', 'question', 'details', 'note'):
                 if isinstance(msg.get(k), str):

@@ -67,6 +67,7 @@ def _data_dir():
 
 
 DATA = _data_dir()
+os.environ.setdefault('ROOSTRY_HUB_CLI', os.path.join(ROOT, 'tools', 'hub.py'))   # (what adapters run as `hub.py`)
 os.makedirs(DATA, exist_ok=True)
 
 

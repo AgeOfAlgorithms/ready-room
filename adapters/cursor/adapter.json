@@ -1,0 +1,9 @@
+{
+  "harness": "cursor-vscode",
+  "match": ["cursor", "Cursor"],
+  "kind": "push",
+  "can": ["open_prefilled"],
+  "run": ["{python}", "{dir}/adapter.py", "wake"],
+  "seen": "nothing: Cursor is not installed on the PC this was written on; only tools/test_adapter.py (dry). The clientInfo name is unconfirmed.",
+  "docs": "deep link cursor://anysphere.cursor-deeplink/prompt?text=: https://docs.grok.com/build/agents-window/reference/deeplinks (cursor.com/docs redirects there)"
+}

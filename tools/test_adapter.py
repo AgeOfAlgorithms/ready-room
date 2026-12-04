@@ -70,16 +70,17 @@ def main():
     tmp = tempfile.mkdtemp(prefix='adaptertest')
     name = os.path.basename(src).lstrip('_') or 'adapter'
     shutil.copytree(src, os.path.join(tmp, 'adapters', name))            # (the data folder's copy: found by the hub)
-    json.dump({'wake_notify': False}, open(os.path.join(tmp, 'config.json'), 'w'))
+    json.dump({'wake_notify': False, 'wake_unattended': [spec.get('harness')]},       # (the test allows it)
+              open(os.path.join(tmp, 'config.json'), 'w'))
     env = dict(os.environ, TURN_TEST='1', TURN_PORT=str(PORT), TURN_DIR=tmp, HUB_CLAUDE_HOME=os.path.join(tmp, 'claude'),
-               ROOSTRY_ADAPTER_DRY='1')
+               ROOSTRY_ADAPTER_DRY='1', ROOSTRY_HUB_CLI=HUBCLI)
     for k in ('HUB_AGENT', 'HUB_SESSION', 'HUB_HARNESS', 'CLAUDE_CODE_SESSION_ID'):
         env.pop(k, None)
     bridge = None
     try:
         subprocess.run([PY, HUBCLI, 'who'], env=dict(env, CLAUDE_CODE_SESSION_ID='aaaaaaaa-test'), capture_output=True,
                        timeout=60)
-        conv = str(uuid.uuid4())
+        conv = spec.get('test_session') or str(uuid.uuid4())          # (a harness with its own id format says one)
         agent_env = dict(env, HUB_AGENT='adaptertest', HUB_SESSION=conv, HUB_HARNESS=spec['harness'])
         out = subprocess.run([PY, HUBCLI, 'who'], env=agent_env, capture_output=True, text=True, timeout=30).stdout
         handle = 'adaptertest-' + conv.replace('-', '')[:6]

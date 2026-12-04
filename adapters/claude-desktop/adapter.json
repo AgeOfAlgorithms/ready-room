@@ -1,0 +1,9 @@
+{
+  "harness": "claude-ai",
+  "match": [],
+  "kind": "push",
+  "can": ["open_prefilled"],
+  "run": ["{python}", "{dir}/adapter.py", "wake"],
+  "seen": "nothing: only tools/test_adapter.py (dry). The clientInfo name 'claude-ai' is from a community list (apify/mcp-client-capabilities), not confirmed.",
+  "docs": "claude://claude.ai/new?q=: https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link"
+}

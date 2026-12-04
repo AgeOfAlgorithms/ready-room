@@ -12,8 +12,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRY = os.environ.get('ROOSTRY_ADAPTER_DRY') == '1'          # (the test: everything but the harness action)
-HUB = [os.environ['ROOSTRY_EXE'], 'hub'] if os.environ.get('ROOSTRY_EXE') else [
-    sys.executable, os.path.join(os.path.dirname(os.path.dirname(HERE)), 'tools', 'hub.py')]
+HUB = ([os.environ['ROOSTRY_EXE'], 'hub'] if os.environ.get('ROOSTRY_EXE') else      # (a build: its own command)
+       [sys.executable, os.environ.get('ROOSTRY_HUB_CLI') or os.path.join(os.path.dirname(os.path.dirname(HERE)), 'tools',
+                                                                          'hub.py')])
 
 
 def act(req):
