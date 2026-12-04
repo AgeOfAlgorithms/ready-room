@@ -27,6 +27,10 @@ import time
 
 DRY = os.environ.get('ROOSTRY_ADAPTER_DRY') == '1'
 BUSY_SECS = 120                                            # (a turn started and its file written this recently: running)
+EARLY_SECS = 8                                             # (the hub waits 20 s for the answer)
+LOG = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.join(os.path.expanduser('~'), '.cache'), 'Roostry',
+                   'codex-wake.log')
+os.makedirs(os.path.dirname(LOG), exist_ok=True)
 
 
 def codex_home():
@@ -88,17 +92,37 @@ def wake(req):
         cwd, running = thread_state(path)
         if running:                                        # (a second turn beside a running one would fight it)
             return {'ok': False, 'error': 'busy: thread %s is in a turn right now; the message waits in its inbox' % sid}
-        kw = {'cwd': cwd if cwd and os.path.isdir(cwd) else None, 'stdin': subprocess.PIPE,
-              'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
+        log = open(LOG, 'ab')                              # (what codex prints: the only trace of a resume that fails)
+        log.write(('\n%s resume %s (cwd %s, %s)\n' % (time.strftime('%m-%d %H:%M:%S'), sid, cwd, codex)).encode())
+        log.flush()
+        kw = {'cwd': cwd if cwd and os.path.isdir(cwd) else None, 'stdin': subprocess.PIPE, 'stdout': log,
+              'stderr': subprocess.STDOUT}
         if os.name == 'nt':
             kw['creationflags'] = 0x08000000 | 0x00000200        # (no window, its own process group)
         else:
             kw['start_new_session'] = True
-        p = subprocess.Popen([codex, 'exec', 'resume', sid, '-'], **kw)
+        p = subprocess.Popen([codex, 'exec', 'resume', '--skip-git-repo-check', sid, '-'], **kw)   # (the thread's own folder;
+        #  codex exec refuses a folder that is not a git repository or a trusted one: seen with an app thread's folder)
         p.stdin.write(text.encode())
         p.stdin.close()
-        return {'ok': True, 'mode': 'wake_closed'}
-    return {'ok': True, 'mode': 'open', 'open': 'codex://threads/' + sid}
+        try:                                               # (a turn takes longer than this; ending sooner = no turn)
+            code = p.wait(EARLY_SECS)
+        except subprocess.TimeoutExpired:
+            return {'ok': True, 'mode': 'wake_closed'}
+        try:
+            tail = open(LOG, 'rb').read()[-600:].decode('utf-8', 'replace').strip().splitlines()[-3:]
+        except OSError:
+            tail = []
+        if 'active writer' in ' '.join(tail):              # (the Codex app has the thread loaded: only the app can
+            return dict(OPEN_IN_APP, open='codex://threads/' + sid)   # run a turn in it - seen 2026-12-04)
+        return {'ok': False, 'error': 'codex exec resume ended after under %ds (exit %s) without a turn: %s (log: %s)'
+                % (EARLY_SECS, code, ' | '.join(tail)[-240:], LOG)}
+    return {'ok': True, 'mode': 'open', 'open': 'codex://threads/' + sid, 'open_label': 'Open the thread in Codex'}
+
+
+OPEN_IN_APP = {'ok': True, 'mode': 'open', 'open_label': 'Open the thread in Codex',
+               'open_hint': 'It is open in the Codex app, so Roostry cannot resume it in the background; '
+                            'the message waits in its inbox.'}
 
 
 def window_name(minutes):

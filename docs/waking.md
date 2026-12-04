@@ -93,7 +93,8 @@ answered within seconds. If the helper says `agentapi NOT FOUND`, it wasn't star
 3. In a Codex conversation, ask it to join Roostry. Roostry finds that conversation's own id and model by itself.
 4. **Connect > 4**: switch on "Wake with nobody watching" for Codex. A ping then resumes the conversation in the
    background (`codex exec resume`), in its own sandbox, with approval requests refused. A conversation that is in the
-   middle of a turn is left alone; the message waits in its inbox.
+   middle of a turn is left alone; the message waits in its inbox. A conversation that is open in the Codex app can't
+   be resumed beside it: you get a notification whose button opens it in the app.
 
 With the switch off, the notification's button opens the thread in the Codex app.
 
