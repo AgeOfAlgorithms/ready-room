@@ -307,6 +307,7 @@ class Chat:
         return now - a < 12 and a > ended + 1.5, ''
 
     STATUS_KEEP = 12 * 3600                    # (an unanswered request stays on the bar this long at most)
+    REPLIED_KEEP = 600                         # (after a reply, 'still at work on it' lasts this long at most)
 
     def message_status(self, room_id):
         """what became of the user's requests in a room, per agent they pinged: delivered, seen, working, replied.
@@ -340,6 +341,13 @@ class Chat:
             if replied and str(agent).startswith('ext:'):     # (its reply was itself a call to the hub: only a said 'working' counts)
                 d = self.declared.get(agent)
                 busy = bool(d and time.time() - d[0] < 600)
+            # (after its reply here, being at work counts for this room for REPLIED_KEEP only: an agent that is nearly
+            #  always at work, like a busy Claude Code session, otherwise kept the dots here for STATUS_KEEP - the user
+            #  saw it as stuck, 2026-12-04; a said 'working' still counts)
+            if replied and busy and not self.declared.get(agent):
+                said = self.db.execute('SELECT MAX(ts) FROM messages WHERE room=? AND author IN (%s)'
+                                       % ','.join('?' * len(who)), [room_id] + who).fetchone()[0]
+                busy = bool(said and time.time() - said < self.REPLIED_KEEP)
             state = ('working' if busy and (on_this or not replied) else 'replied' if replied else 'seen' if read
                      else 'waiting' if agent == BOSS else 'delivered')
             out.append({'name': self.handle(agent), 'state': state, 'msg': mid, 'listening': bool(self.listeners.get(agent)),
