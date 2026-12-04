@@ -1883,6 +1883,7 @@ function wakeText(a) {
     (a.wake_failed && !a.listening ? 'The last wake failed (' + a.wake_failed + '). Otherwise: ' : '');
   if (w.includes('arm')) return now + 'Woken by itself' + hn + ': it arms a listener after every turn.' + closed;
   if (w.includes('wake_open')) return now + 'Its adapter wakes it while it is open' + hn + '.' + closed;
+  if (w.includes('wake_closed') && w.includes('open')) return now + 'Closed, its adapter wakes it' + hn + '. Open in its app, a notification offers to open it there.';
   if (w.includes('wake_closed')) return now + 'Its adapter wakes it, open or closed' + hn + '.';
   if (w.includes('open_prefilled')) return now + 'Not woken automatically' + hn + ': a notification offers to open it with the message filled in.';
   if (w.includes('open')) return now + 'Not woken automatically' + hn + ': a notification offers to open it.';

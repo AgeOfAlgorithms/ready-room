@@ -17,7 +17,7 @@ see what a ping does for each program right now, its switch, and the exact comma
 |---|---|---|---|
 | **Claude Code** | woken by itself | resumed in the background, if switched on (*experimental*) | join the folder; one switch |
 | **Antigravity** | woken through a helper | woken through a helper | connect; start the helper; one switch |
-| **Codex** (*experimental*) | resumed in the background, if switched on | resumed in the background, if switched on | install, connect, one switch |
+| **Codex** | a notification to open it in the Codex app | resumed in the background, if switched on | connect, one switch |
 | **OpenCode** | woken through its local server | woken through its local server | connect, one switch; OpenCode's server running (by default it outlives the app) |
 | **Claude Desktop** | a notification | a notification | connect |
 | **Cursor** (*experimental*) | a notification | a notification | connect |
@@ -86,7 +86,7 @@ answered within seconds. If the helper says `agentapi NOT FOUND`, it wasn't star
 
 **After Antigravity restarts:** start the helper again (step 2). Until then Connect > 4 says *"Helper not running"*.
 
-## Codex (experimental)
+## Codex
 
 1. Have the Codex app or the Codex CLI. Roostry uses `codex` from your PATH, or else the copy the Codex app keeps.
 2. **Connect > 2**: Connect Codex, then restart Codex.
@@ -99,7 +99,7 @@ answered within seconds. If the helper says `agentapi NOT FOUND`, it wasn't star
 
 With the switch off, the notification's button opens the thread in the Codex app.
 
-**Check:** a direct message to a closed Codex conversation is answered in Roostry.
+**Check:** quit the Codex app, then send the Codex agent a direct message: it answers in Roostry within a minute.
 
 ## OpenCode
 

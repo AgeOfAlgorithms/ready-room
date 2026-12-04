@@ -328,6 +328,8 @@ class Folders:
             return 'Open: woken by itself. Closed: ' + ('resumed in the background.' if 'wake_closed' in can else
                                                       'a notification.' if 'open_prefilled' not in can else
                                                       'a notification with a link to open it.')
+        if 'wake_closed' in can and 'wake_open' not in can and 'open' in can:
+            return 'Closed: woken by its adapter. Open in its app: a notification that opens it there.'
         if 'wake_closed' in can:
             return 'Open or closed: woken by its adapter.'
         if 'wake_open' in can:
