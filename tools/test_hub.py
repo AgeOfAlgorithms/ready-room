@@ -137,7 +137,7 @@ def rpc(i, method, params=None):
 
 
 r = rpc(1, 'initialize', {'protocolVersion': '2024-11-05', 'capabilities': {}, 'clientInfo': {'name': 'test-client'}})
-check('MCP: initialize', r['result']['serverInfo']['name'] == 'hub', r)
+check('MCP: initialize', r['result']['serverInfo']['name'] == 'roostry', r)
 mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'method': 'notifications/initialized'}) + '\n'); mcp.stdin.flush()
 r = rpc(2, 'tools/list')
 check('MCP: lists the tools', {'hub_say', 'hub_inbox', 'hub_read'} <= {t['name'] for t in r['result']['tools']}, r)
@@ -557,11 +557,36 @@ q_ = next(x for x in json.loads(http('/api/chat')[1])['asks'] if x['id'] == did)
 check('the user dismisses a question: it closes and the asker hears of it', q_['answered']
       and 'dismissed by the user' in hub(A, 'inbox'), q_)
 sys.path.insert(0, os.path.join(ROOT, 'hub'))
-from folders import yaml_with_hub  # noqa: E402
+from folders import yaml_with_hub, entry_in, Folders  # noqa: E402
 yo = yaml_with_hub('models: []\nmcpServers:\n- name: hub\n  command: old\n- name: other\n  command: npx\n',
                    {'command': 'py', 'args': ['m.py'], 'env': {'HUB_AGENT': 'continue'}})
-check('Continue: the hub goes into its YAML, an old entry replaced, the others kept, the indentation followed',
-      yo.count('name: hub') == 1 and 'name: other' in yo and 'command: old' not in yo and '- name: hub\n  command: "py"' in yo, yo)
+check('Continue: Roostry goes into its YAML as "roostry", an old "hub" entry replaced, the others kept, the '
+      'indentation followed', 'name: hub' not in yo and yo.count('name: roostry') == 1 and 'name: other' in yo
+      and 'command: old' not in yo and '- name: roostry\n  command: "py"' in yo, yo)
+check('Connect sees an entry under the old name "hub" and under "roostry"',
+      entry_in('json', '{"mcpServers": {"hub": {"env": {"HUB_AGENT": "g"}}}}') == ('g', 'hub')
+      and entry_in('json', '{"mcpServers": {"roostry": {"env": {"HUB_AGENT": "g"}}, "hub": {}}}') == ('g', 'roostry')
+      and entry_in('toml', '[x]\n[mcp_servers.hub]\nenv = { HUB_AGENT = "cx" }\n') == ('cx', 'hub')
+      and entry_in('opencode', '{"mcp": {"servers": {"hub": {"environment": {"HUB_AGENT": "oc"}}}}}') == ('oc', 'hub')
+      and entry_in('yaml', 'mcpServers:\n- name: roostry\n  env:\n    HUB_AGENT: "c"\n') == ('c', 'roostry')
+      and entry_in('json', '{"mcpServers": {"other": {}}}') == ('', ''))
+mig = tempfile.mkdtemp()
+fo = Folders.__new__(Folders)
+fo.root, fo.mcp_entry = ROOT, lambda n: {'command': 'py', 'args': ['m.py'], 'env': {'HUB_AGENT': n}}
+olds = {'json': '{"mcpServers": {"hub": {"command": "old"}, "other": {"command": "x"}}}',
+        'toml': 'model = "m"\n\n[mcp_servers.hub]\ncommand = "old"\nargs = ["o"]\n\n[mcp_servers.other]\ncommand = "x"\n',
+        'opencode': '{"mcp": {"servers": {"hub": {"type": "local"}, "other": {"type": "local"}}}}'}
+moved = {}
+for fmt, text in olds.items():
+    path = os.path.join(mig, fmt, 'config')
+    os.makedirs(os.path.dirname(path))
+    open(path, 'w', encoding='utf-8').write(text)
+    fo.apps = lambda fmt=fmt, path=path: [('app', 'App', path, fmt, 'x')]
+    err = fo.connect_install('app', 'agent1')
+    got = open(path, encoding='utf-8').read()
+    moved[fmt] = (err, entry_in(fmt, got), '"other"' in got or 'mcp_servers.other' in got, '"old"' not in got)
+check('Connect moves an old "hub" entry to "roostry" (JSON, TOML, OpenCode), keeping the other servers',
+      all(v == (None, ('agent1', 'roostry'), True, True) for v in moved.values()), moved)
 code, out = hook(A, 'start')
 check('the hooks tell sessions to ask in Roostry', 'hub.py ask' in out, out[-300:])
 

@@ -173,7 +173,7 @@ of yours) and prints its address.
 | agent | how it joins |
 |---|---|
 | a harness with hooks (e.g. Claude Code) | add its project folder: hooks go into that folder's personal settings file (git-excluded), and sessions there register, get their pings and keep a listener |
-| an app that speaks MCP (e.g. Antigravity, Codex, Cursor, Windsurf, Claude Desktop, OpenCode, Cline, Continue) | one click writes the `hub` MCP server into the app's config; for any other app, the tab shows a block to paste |
+| an app that speaks MCP (e.g. Antigravity, Codex, Cursor, Windsurf, Claude Desktop, OpenCode, Cline, Continue) | one click writes the `roostry` MCP server into the app's config; for any other app, the tab shows a block to paste |
 | anything with a shell | `python tools/hub.py` and `python tools/turn.py` (stdlib only); the tab gives a block of instructions for the agent's rules file |
 
 **Waking agents** that aren't working when a ping arrives: Claude Code sessions wake by themselves once their folder

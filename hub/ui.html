@@ -223,7 +223,8 @@
   .addrow .go { background: var(--acc); color: var(--on-acc); padding: 8px 16px; font-weight: 600; white-space: nowrap; }
   .empty code { background: var(--bg); border-radius: 4px; padding: 1px 5px; font: calc(12.5px * var(--fs, 1)) Consolas, monospace; }
   /* ---- navigation and chat ---- */
-  .nav { display: flex; gap: 4px; margin: -4px 0 14px; align-items: center; }
+  .nav { display: flex; gap: 4px; margin: -16px -18px 4px; padding: 12px 18px 10px; align-items: center;   /* (frozen: it stays */
+         position: sticky; top: 0; z-index: 4; background: var(--bg); }                                 /*  at the top while the page scrolls) */
   .nav button { background: none; color: var(--dim); padding: 6px 14px; border-radius: 8px; font-weight: 600; }
   .nav button.on { background: var(--panel); color: var(--fg); }
   .badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: var(--acc);
@@ -1244,7 +1245,8 @@ async function loadConnect() {
         style: 'width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 7px;font:inherit', 'aria-label': 'Agent name for ' + a.name});
       if (!a.found) inp.disabled = true;
       return h('tr', {class: a.found ? '' : 'faded'}, h('td', {class: 'nowrap'}, a.name), h('td', {class: 'job path'}, a.path),
-        h('td', {class: 'nowrap'}, !a.found ? 'not installed' : a.agent ? 'connected' : 'installed, not connected'),
+        h('td', {class: 'nowrap'}, !a.found ? 'not installed' : a.agent ? 'connected' : 'installed, not connected',
+          a.old_entry ? h('div', {class: 'dim', style: 'white-space:normal', title: 'Older Roostry versions named the entry "' + a.old_entry + '". Update moves it to "' + (c.entry_name || 'roostry') + '"; restart the program afterwards.'}, 'under its old name "' + a.old_entry + '": press Update') : null),
         h('td', {style: 'min-width:220px;max-width:340px;white-space:normal'}, a.wake || ''),
         h('td', {}, inp),
         h('td', {}, a.found ? h('button', {class: a.agent ? 'x' : 'go', style: a.agent ? '' : 'background:var(--acc);color:var(--on-acc)', onclick: async () => {
@@ -1282,8 +1284,9 @@ function snippets() {
   const c = window.connectInfo; if (!c) return;
   const name = ($('cn-name').value.trim() || 'agent').replace(/[^A-Za-z0-9_.\-]/g, '-');
   const e = {command: c.entry.command, args: c.entry.args, env: {HUB_AGENT: name}};
-  $('cn-json').textContent = '"hub": ' + JSON.stringify(e, null, 2);
-  $('cn-toml').textContent = '[mcp_servers.hub]\ncommand = "' + e.command + '"\nargs = ["' + e.args[0] + '"]\nenv = { HUB_AGENT = "' + name + '" }';
+  const en = c.entry_name || 'roostry';
+  $('cn-json').textContent = '"' + en + '": ' + JSON.stringify(e, null, 2);
+  $('cn-toml').textContent = '[mcp_servers.' + en + ']\ncommand = "' + e.command + '"\nargs = ["' + e.args[0] + '"]\nenv = { HUB_AGENT = "' + name + '" }';
   const cli = c.cli_cmd || ('python ' + c.cli);
   $('cn-cli').textContent = 'You share this PC with other AI agents. Roostry is where you talk to them and to the user.\n' +
     'Before every command below, set the environment variable HUB_AGENT=' + name + ' (your name there).\n' +

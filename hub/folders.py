@@ -15,18 +15,23 @@ from aiohttp import web
 
 import adapters
 
+ENTRY = 'roostry'                                      # (the MCP entry's name in every app's config; it was 'hub'
+OLD_ENTRIES = ('hub',)                                 #  until 0.3.2: Connect moves an old one to the new name)
+
+
 def yaml_with_hub(text, e):
     """Continue's config.yaml with the hub in its mcpServers list (stdlib only, so by text): an earlier hub item is
     replaced, the list's own indentation is kept, the rest of the file is left as it was"""
     lines = text.splitlines()
-    for i, l in enumerate(lines):                              # (drop an earlier hub item: its line and the deeper ones)
-        m = re.match(r'^(\s*)-\s*name:\s*"?hub"?\s*$', l)
-        if m:
-            ind, j = len(m.group(1)), i + 1
-            while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > ind):
-                j += 1
-            del lines[i:j]
-            break
+    for nm in (ENTRY,) + OLD_ENTRIES:                          # (drop an earlier item: its line and the deeper ones)
+        for i, l in enumerate(lines):
+            m = re.match(r'^(\s*)-\s*name:\s*"?%s"?\s*$' % nm, l)
+            if m:
+                ind, j = len(m.group(1)), i + 1
+                while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > ind):
+                    j += 1
+                del lines[i:j]
+                break
     key = next((i for i, l in enumerate(lines) if re.match(r'^mcpServers:\s*(\[\s*\])?\s*$', l)), None)
     ind = 2
     if key is not None:
@@ -35,7 +40,7 @@ def yaml_with_hub(text, e):
         if nxt.lstrip().startswith('-'):
             ind = len(nxt) - len(nxt.lstrip())
     p, q = ' ' * ind, json.dumps
-    block = ['%s- name: hub' % p, '%s  command: %s' % (p, q(e['command'])), '%s  args:' % p]
+    block = ['%s- name: %s' % (p, ENTRY), '%s  command: %s' % (p, q(e['command'])), '%s  args:' % p]
     block += ['%s    - %s' % (p, q(a)) for a in e['args']]
     block += ['%s  env:' % p] + ['%s    %s: %s' % (p, k, q(v)) for k, v in e['env'].items()]
     if key is None:
@@ -43,6 +48,37 @@ def yaml_with_hub(text, e):
         key = len(lines) - 1
     lines[key + 1:key + 1] = block
     return '\n'.join(lines) + '\n'
+
+
+def entry_in(fmt, text):
+    """(the agent name in it or '?', the entry's name) for an app config holding Roostry's MCP entry, the new name
+    first, else ('', '')"""
+    for nm in (ENTRY,) + OLD_ENTRIES:
+        if fmt == 'json' and text:
+            try:
+                servers = json.loads(text).get('mcpServers') or {}
+            except ValueError:
+                return '', ''
+            if nm in servers:
+                return ((servers[nm] or {}).get('env') or {}).get('HUB_AGENT') or '?', nm
+        elif fmt == 'toml' and '[mcp_servers.%s]' % nm in text:
+            part = text.split('[mcp_servers.%s]' % nm, 1)[1].split('\n[', 1)[0]
+            m = re.search(r'HUB_AGENT\s*=\s*"([^"]+)"', part)
+            return (m.group(1) if m else '?'), nm
+        elif fmt == 'opencode' and text:
+            try:
+                srv = ((json.loads(text).get('mcp') or {}).get('servers') or {}).get(nm)
+            except (ValueError, AttributeError):
+                if '"%s"' % nm in text:
+                    return '?', nm
+                continue
+            if srv:
+                return (srv.get('environment') or {}).get('HUB_AGENT') or '?', nm
+        elif fmt == 'yaml' and re.search(r'^\s*-\s*name:\s*"?%s"?\s*$' % nm, text, re.M):
+            part = re.split(r'^\s*-\s*name:\s*"?%s"?\s*$' % nm, text, maxsplit=1, flags=re.M)[1]
+            m = re.search(r'HUB_AGENT:\s*"?([^"\n]+)"?', part.split('\n- ', 1)[0])
+            return (m.group(1).strip() if m else '?'), nm
+    return '', ''
 
 
 THEMES = ('pine', 'pine-dark', 'pressroom', 'pressroom-dark', 'brass', 'brass-dark', 'midnight', 'signal', 'daylight',
@@ -264,28 +300,11 @@ class Folders:
                 text = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
             except OSError:
                 text = ''
-            if fmt == 'json' and text:
-                try:
-                    name = (json.loads(text).get('mcpServers', {}).get('hub', {}).get('env') or {}).get('HUB_AGENT', '')
-                    name = name or ('?' if 'hub' in json.loads(text).get('mcpServers', {}) else '')
-                except ValueError:
-                    pass
-            elif fmt == 'toml' and '[mcp_servers.hub]' in text:
-                m = re.search(r'HUB_AGENT\s*=\s*"([^"]+)"', text)
-                name = m.group(1) if m else '?'
-            elif fmt == 'opencode' and text:
-                try:
-                    hub = (json.loads(text).get('mcp') or {}).get('servers', {}).get('hub')
-                    name = ((hub.get('environment') or {}).get('HUB_AGENT') or '?') if hub else ''
-                except (ValueError, AttributeError):
-                    name = '?' if '"hub"' in text else ''
-            elif fmt == 'yaml' and re.search(r'^\s*-\s*name:\s*"?hub"?\s*$', text, re.M):
-                m = re.search(r'HUB_AGENT:\s*"?([^"\n]+)"?', text)
-                name = m.group(1).strip() if m else '?'
+            name, entry = entry_in(fmt, text)
             apps.append({'id': aid, 'name': title, 'path': path, 'found': here, 'agent': name, 'usual': usual,
-                         'wake': self.wake_info(aid)})
+                         'old_entry': entry if entry and entry != ENTRY else '', 'wake': self.wake_info(aid)})
         e = self.mcp_entry('NAME')
-        return {'apps': apps, 'adapters': self.adapters_info(), 'entry': e, 'cli': os.path.join(self.root, 'tools', 'hub.py').replace(os.sep, '/'), 'cli_cmd': self.cli_cmd(),
+        return {'apps': apps, 'adapters': self.adapters_info(), 'entry': e, 'entry_name': ENTRY, 'cli': os.path.join(self.root, 'tools', 'hub.py').replace(os.sep, '/'), 'cli_cmd': self.cli_cmd(),
                 'python': e['command']}
 
     def wake_info(self, aid):
@@ -369,21 +388,29 @@ class Folders:
                 d = json.loads(text) if text.strip() else {}
             except ValueError:
                 return 'its config file is not valid JSON; fix that first'
-            d.setdefault('mcpServers', {})['hub'] = e
+            servers = d.setdefault('mcpServers', {})
+            for old in OLD_ENTRIES:
+                servers.pop(old, None)
+            servers[ENTRY] = e
             json.dump(d, open(path, 'w', encoding='utf-8'), indent=2)
         elif fmt == 'opencode':                                # (mcp.servers.<name>: type local, command as a list)
             try:
                 d = json.loads(text) if text.strip() else {'$schema': 'https://opencode.ai/config.json'}
             except ValueError:
                 return 'its config file has comments (JSONC); add the entry by hand (the block below)'
-            d.setdefault('mcp', {}).setdefault('servers', {})['hub'] = {
-                'type': 'local', 'command': [e['command']] + e['args'], 'environment': e['env']}
+            servers = d.setdefault('mcp', {}).setdefault('servers', {})
+            for old in OLD_ENTRIES:
+                servers.pop(old, None)
+            servers[ENTRY] = {'type': 'local', 'command': [e['command']] + e['args'], 'environment': e['env']}
             json.dump(d, open(path, 'w', encoding='utf-8'), indent=2)
         elif fmt == 'yaml':
             open(path, 'w', encoding='utf-8').write(yaml_with_hub(text, e))
         else:
-            block = '[mcp_servers.hub]\ncommand = "%s"\nargs = ["%s"]\nenv = { HUB_AGENT = "%s" }\n' % (e['command'], e['args'][0], name)
-            text = re.sub(r'\[mcp_servers\.hub\]\n(?:(?!\[).*\n?)*', '', text).rstrip('\n')
+            block = '[mcp_servers.%s]\ncommand = "%s"\nargs = ["%s"]\nenv = { HUB_AGENT = "%s" }\n' % (
+                ENTRY, e['command'], e['args'][0], name)
+            for nm in (ENTRY,) + OLD_ENTRIES:
+                text = re.sub(r'\[mcp_servers\.%s\]\n(?:(?!\[).*\n?)*' % nm, '', text)
+            text = text.rstrip('\n')
             open(path, 'w', encoding='utf-8').write((text + '\n\n' if text else '') + block)
         return None
 

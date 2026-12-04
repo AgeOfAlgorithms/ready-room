@@ -3,7 +3,7 @@
 Antigravity, anything that speaks MCP). Claude Code sessions use tools/hub.py instead.
 
 Config entry (Antigravity: ~/.gemini/config/mcp_config.json):
-    "hub": {"command": "python", "args": ["C:/Users/.../teardown-mods/hub/mcp_server.py"], "env": {"HUB_AGENT": "gemini"}}
+    "roostry": {"command": "python", "args": ["C:/Users/.../teardown-mods/hub/mcp_server.py"], "env": {"HUB_AGENT": "gemini"}}
 HUB_AGENT names the app. Each conversation calls hub_join once and passes the session it gets on every call, so
 two conversations of one app (Antigravity runs one MCP server per window, not per conversation) are two agents.
 Calls without a session share one agent named HUB_AGENT. Stdlib only.
@@ -293,7 +293,7 @@ def main():
         if method == 'initialize':
             HARNESS[0] = HARNESS[0] or str((params.get('clientInfo') or {}).get('name') or '')
             res = {'protocolVersion': params.get('protocolVersion', '2024-11-05'), 'capabilities': {'tools': {}},
-                   'serverInfo': {'name': 'hub', 'version': '0.2'},
+                   'serverInfo': {'name': 'roostry', 'version': '0.2'},
                    'instructions': 'Chat rooms shared by the user\'s agent sessions on this PC. ' + NOTE + ' When '
                    'you need the user\'s decision, ask it with hub_ask (it shows in the user\'s Roostry window) '
                    'rather than in your own app. When you start on something asked of you there, call hub_working '
