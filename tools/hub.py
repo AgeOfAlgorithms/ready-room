@@ -7,6 +7,9 @@
     python tools/hub.py dm <name> <text ...>          a direct message (always pings)
     python tools/hub.py inbox [--peek]                my unread pings: mentions, direct messages, invitations
     python tools/hub.py listen [--minutes N]          wait until I am pinged (a week at most), print the pings, exit
+                                                      (--rewake: as a Claude Code asyncRewake Stop hook - stderr, exit 2)
+    python tools/hub.py wake-listen --harness H [--can a,b]   a harness adapter's feed of wake requests (JSON lines)
+    python tools/hub.py wake-ack <id> ok|fail [mode] [error] [--open <link>]   the adapter's answer to one (10 s)
     python tools/hub.py new <room> [--topic TEXT] [--invite a,b,c]     open a room and put agents in it (Ami
                                                       says hi; nobody is pinged until someone @mentions them)
     python tools/hub.py invite <room> a,b,c           put agents in a room (not pinged: @mention them)
@@ -106,6 +109,8 @@ def me(extra):
             msg = {'agent': 'ext:%s#%s' % (name, session), 'label': h, 'handle': h, 'base': name}
         else:
             msg = {'agent': 'ext:' + name, 'label': name, 'handle': name, 'base': name}
+    if os.environ.get('HUB_HARNESS'):                          # (the harness this agent runs in: which adapter wakes it)
+        msg['harness'] = os.environ['HUB_HARNESS']
     msg.update(extra)
     return msg
 
@@ -161,6 +166,48 @@ def items(found):
     print('reply with: python tools/hub.py say <room> "..."   (rooms above: %s)' % ', '.join(rooms))
 
 
+def pid_alive(pid):
+    if os.name == 'nt':
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, int(pid))             # (PROCESS_QUERY_LIMITED_INFORMATION)
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259                  # (STILL_ACTIVE)
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def watch_session(sid):
+    """a hook listener must not outlive its session (it would take the pings of a session that is gone): find the
+    session's process in Claude Code's own session files and quit when it ends or its file goes"""
+    import glob
+    import threading
+    home = os.environ.get('CLAUDE_CONFIG_DIR') or os.path.join(os.path.expanduser('~'), '.claude')   # (Claude Code's own)
+    for f in glob.glob(os.path.join(home, 'sessions', '*.json')):
+        try:
+            d = json.load(open(f, encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if d.get('sessionId') == sid and d.get('pid'):
+            def watch(f=f, pid=d['pid']):
+                while True:
+                    time.sleep(5)
+                    if not os.path.exists(f) or not pid_alive(pid):
+                        os._exit(0)
+            threading.Thread(target=watch, daemon=True).start()
+            return True
+    return False
+
+
 def listen(minutes, rewake=False):
     """wait for pings, print them, exit. rewake: run as a Claude Code hook with asyncRewake (the harness arms it at
     every turn end and at session start): the pings go to stderr with exit code 2, which wakes the session even when
@@ -172,6 +219,7 @@ def listen(minutes, rewake=False):
             sid = ''
         if sid:
             os.environ['CLAUDE_CODE_SESSION_ID'] = sid
+            watch_session(sid)
         sys.stdout = sys.stderr                                # (what the session is shown: stderr)
     t0 = time.time()
     while time.time() - t0 < minutes * 60:
@@ -202,6 +250,32 @@ def listen(minutes, rewake=False):
     if not rewake:
         print('hub: no pings within %.0f min' % minutes)
     return 0
+
+
+def wake_listen(harness, can):
+    """a pull adapter's feed: every wake request for its harness as one JSON line on stdout, for as long as it runs
+    (back by itself after a hub restart). Answer each with wake-ack within 10 s."""
+    while True:
+        try:
+            s = socket.create_connection(('127.0.0.1', turn.PORT), timeout=2)
+            s.settimeout(30)
+            s.sendall((json.dumps(me({'op': 'chat.wake_listen', 'harness': harness, 'can': can})) + '\n').encode())
+            f = turn.Lines(s)
+            while True:
+                line = f.get()
+                if line is None:
+                    continue
+                if not line:
+                    break                                      # the hub went away: connect again
+                r = json.loads(line)
+                if r.get('error'):
+                    sys.exit('hub: %s' % r['error'])
+                if r.get('wake'):
+                    print(json.dumps(r['wake']), flush=True)
+            s.close()
+        except (OSError, socket.timeout):
+            pass
+        time.sleep(2)
 
 
 def main():
@@ -241,6 +315,15 @@ def main():
             print('hub: no unread pings')
     elif c == 'listen':
         return listen(float(a[a.index('--minutes') + 1]) if '--minutes' in a else 10080.0, rewake='--rewake' in a)
+    elif c == 'wake-listen' and '--harness' in a:
+        return wake_listen(a[a.index('--harness') + 1], a[a.index('--can') + 1].split(',') if '--can' in a else [])
+    elif c == 'wake-ack' and len(a) >= 3:
+        link = a.pop(a.index('--open') + 1) if '--open' in a[:-1] else None
+        if link:
+            a.remove('--open')
+        call({'op': 'chat.wake_ack', 'wake_id': int(a[1]), 'ok': a[2] == 'ok', 'mode': a[3] if len(a) > 3 else '',
+              'error': ' '.join(a[4:]) or None, 'open': link})
+        print('hub: answered wake request #%s' % a[1])
     elif c == 'new' and len(a) >= 2:
         topic = a[a.index('--topic') + 1] if '--topic' in a else ''
         invite = a[a.index('--invite') + 1].split(',') if '--invite' in a else []

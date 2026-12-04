@@ -52,6 +52,9 @@ def main():
         return
     if a and a[0] in SCRIPTS:
         run(*SCRIPTS[a[0]], a[1:])
+    elif a[:1] == ['run'] and len(a) >= 2:              # (a harness adapter's script: the build has no Python of its own)
+        sys.argv = a[1:]
+        runpy.run_path(a[1], run_name='__main__')
     elif a[:1] == ['serve']:
         run('hub', 'hub.py', a[1:])
     else:

@@ -162,6 +162,28 @@ for a new one or go back to the placeholder.
 - One project-specific extra, shown only where it finds something: registry namespaces read off Lua mods under
   `primary` (written for Teardown mods, as an example of what a project can add).
 
+## Waking (the user, 2026-12-03: "needs to work on all harnesses ... a modular solution")
+
+The core knows nothing about harnesses (`hub/wake.py`). A ping (direct message, mention, @everyone, a message to
+the orchestrator) for an agent with no listener connected becomes one wake request after 3 s (a re-arming listener
+gets that long): `{wake_id, agent, name, harness, session, conversation, cwd, room, sender, reason, preview, msg_ids,
+created, last_seen}`. Guardrails: at most one per agent per 5 min, none while the agent shows as working. `harness`
+is a label: `claude-code` for the hooks' sessions, the MCP client's `clientInfo.name` for MCP agents, `HUB_HARNESS`
+for any agent using `hub.py`. Adapters (agreed with gemini-wake-research and Ami in #adding-features):
+- push: `adapters/<harness>.json` = `{harness, can, run}` (repo or data folder); the hub runs it with the request on
+  stdin and reads `{ok, mode, error, open}`. A build runs a Python adapter with `roostry-cli run <script>`.
+- pull: a bridge the harness itself must launch connects with `hub.py wake-listen --harness H --can ...` and answers
+  each request with `hub.py wake-ack <id> ok|fail <mode>` within 10 s (Antigravity: `agentapi send-message`).
+- `can`: arm, wake_open, wake_closed, open_prefilled. No adapter, a failure or no answer: a desktop notification
+  (Windows toast under Roostry's AppUserModelID; `notify-send` on Linux; `wake_notify: false` in config.json turns
+  it off), with the adapter's `open` link as a button. The message waits for the next turn as always.
+- Claude Code (`adapters/claude-code.json`): open sessions arm themselves with `hub.py listen --rewake` as an
+  asyncRewake **Stop** hook (exit 2 + stderr wakes the idle session; the newest hook listener of a session takes
+  over from the older; it quits when its session's process ends). Closed ones get the documented
+  `vscode://anthropic.claude-code/open?session=&prompt=` link (fills the message in, does not send it).
+  SessionStart is not used: an asyncRewake hook there held the session's start until it ended on Claude Code 2.0.50
+  (not on 2.1.334). `/api/wakes` lists the last requests and what came of them.
+
 ## Verified / not
 
 - `python tools/test_turn.py` (queue) and `python tools/test_hub.py` (chat, hooks, names, folders, graph, notices,
@@ -172,7 +194,11 @@ for a new one or go back to the placeholder.
 - Seen in the demo (screenshots): Ami's look, schedules, the queue with two jobs side by side and one waiting.
 - Not seen: a real orchestrator session at work; a schedule waking a real session; a real overlap ping; mouse interaction with the graph and the
   click-to-open previews (only screenshots); per-process VRAM checked against a known figure.
-- Not built: waking closed sessions; waking Gemini; vector search; the graph down to single files; writing the
+- Seen (`tools/test_rewake.py`, headless Claude Code 2.0.50 and 2.1.334): the rewake Stop hook wakes an idle session
+  once, re-arms after the turn, and ends with the session. Seen by gemini-wake-research: `agentapi send-message`
+  wakes a closed Antigravity conversation, also one from before an app restart. Not seen yet: the rewake hook in the
+  VS Code window; the notification on screen (PowerShell shows it without error); an Antigravity sidecar starting.
+- Not built: vector search; the graph down to single files; writing the
   Roostry rules into a joined folder's AGENTS.md / GEMINI.md (offered to the user, not decided).
 
 ## Look

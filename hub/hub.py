@@ -36,6 +36,7 @@ from chat import Chat  # noqa: E402
 from folders import Folders  # noqa: E402
 from schedules import Sched  # noqa: E402
 from orch import Orch  # noqa: E402
+from wake import Wake  # noqa: E402
 import exeicon  # noqa: E402
 
 CLAUDE_HOME = os.environ.get('HUB_CLAUDE_HOME') or os.path.join(os.path.expanduser('~'), '.claude')   # (Claude Code's sessions, transcripts, skills)
@@ -330,6 +331,7 @@ class Hub:
                 self.db.execute('ALTER TABLE %s ADD COLUMN exe TEXT' % table)
         self.db.commit()
         self.chat = Chat(self, ROOT, DATA)
+        self.chat.waker = Wake(self.chat, ROOT, DATA, HTTP, log)     # (waking agents nobody listens for: wake.py)
         self.folders = Folders(self, ROOT, DATA)
         self.orch = Orch(self, ROOT, DATA, log)
         self.sched = Sched(self)

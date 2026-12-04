@@ -79,7 +79,7 @@ class Chat:
             self.db.execute('ALTER TABLE members ADD COLUMN fav INT DEFAULT 0')
         except Exception:
             pass
-        for col in ('avatar TEXT', 'avatar_asked REAL', 'model TEXT', 'cwd TEXT'):      # (its own drawing; when the hooks asked for one)
+        for col in ('avatar TEXT', 'avatar_asked REAL', 'model TEXT', 'cwd TEXT', 'harness TEXT'):      # (its own drawing; when the hooks asked for one)
             try:
                 self.db.execute('ALTER TABLE agents ADD COLUMN ' + col)
             except Exception:
@@ -127,6 +127,9 @@ class Chat:
         self.db.execute('INSERT INTO agents (agent, handle, kind, last) VALUES (?,?,?,?) ON CONFLICT(agent) DO UPDATE '
                         'SET handle=excluded.handle, kind=excluded.kind, last=excluded.last',
                         (agent, handle, kind, time.time()))
+        if msg.get('harness'):                         # (the MCP client's own name: which adapter wakes it)
+            self.db.execute('UPDATE agents SET harness=? WHERE agent=?', (re.sub(r'[^A-Za-z0-9_.\-]', '-',
+                                                                                 str(msg['harness']))[:40], agent))
         if kind == 'claude':
             self.hub.seen(agent, label)
         else:
@@ -349,8 +352,8 @@ class Chat:
         now, names, holder = time.time(), self.hub.names(), self.boss()
         folders = getattr(self.hub, 'folders', None)
         out, boss = [], None
-        for agent, own, alias, kind, last, about, model, cwd in self.db.execute(
-                'SELECT agent, handle, alias, kind, last, about, model, cwd FROM agents WHERE last > ? '
+        for agent, own, alias, kind, last, about, model, cwd, harness in self.db.execute(
+                'SELECT agent, handle, alias, kind, last, about, model, cwd, harness FROM agents WHERE last > ? '
                 'ORDER BY last DESC', (now - 14 * 86400,)):
             svg, drawn = self.picture(agent)
             folder = folders.folder_of(cwd) if folders and cwd else None
@@ -360,7 +363,7 @@ class Chat:
                  'works': self.hub.orch.projects_of(agent)[:3] if getattr(self.hub, 'orch', None) else [],
                  'open': kind != 'claude' or agent[:8] in names,
                  'listening': bool(self.listeners.get(agent)), 'model': model or '', 'working': self.working(agent),
-                 'folder': folder, 'folder_model': folders.model_of(folder) if folder else None}
+                 'harness': harness or ('claude-code' if kind == 'claude' else ''), 'folder': folder, 'folder_model': folders.model_of(folder) if folder else None}
             if agent == holder:
                 boss = a
             else:
@@ -736,9 +739,13 @@ class Chat:
     # -- messages ----------------------------------------------------------------------------------------------
     def ping(self, agent, msg_id, why):
         self.db.execute('INSERT INTO inbox (agent, msg, why) VALUES (?,?,?)', (agent, msg_id, why))
+        heard = False
         for fut in self.listeners.pop(agent, set()):
             if not fut.done():
                 fut.set_result(True)
+                heard = True
+        if not heard and getattr(self, 'waker', None):         # (nobody listening: its harness adapter may wake it)
+            self.waker.on_ping(agent, msg_id, why)
 
     def post(self, author, room_id, text):
         """-> (message id, handles pinged, handles nobody answers to)"""
@@ -988,6 +995,16 @@ class Chat:
             r = self.db.execute('SELECT question, answered, answer FROM asks WHERE id=?', (int(msg.get('id') or 0),)).fetchone()
             await reply({'error': 'no such question'} if not r else
                         {'ok': True, 'question': r[0], 'answered': bool(r[1]), 'answer': r[2]})
+        elif op == 'chat.wake_listen':                          # (a pull adapter: wake requests for its harness)
+            harness = re.sub(r'[^A-Za-z0-9_.\-]', '-', str(msg.get('harness') or ''))[:40]
+            if not harness:
+                return await reply({'error': 'wake-listen needs --harness'})
+            gone = asyncio.ensure_future(reader.read(1))
+            await self.waker.serve_listener(harness, [str(c) for c in msg.get('can') or []], reply, gone)
+        elif op == 'chat.wake_ack':
+            ok = self.waker.ack(msg.get('wake_id') or 0, msg.get('ok'), str(msg.get('mode') or ''), msg.get('error'),
+                                msg.get('open'))
+            await reply({'ok': True} if ok else {'error': 'no wake request %s is waiting for an answer' % msg.get('wake_id')})
         elif op == 'chat.listen':
             items = self.inbox(me)
             if not items:
@@ -1212,7 +1229,14 @@ class Chat:
             return web.FileResponse(p, headers={'Content-Type': FILE_EXT[ext], 'Cache-Control': 'no-store',
                                                 'X-Content-Type-Options': 'nosniff'})
 
-        return [web.get('/api/chat', poll), web.post('/api/chat/send', send), web.post('/api/chat/new', new), web.post('/api/chat/rename', rename), web.post('/api/chat/invite', invite), web.get('/api/avatar', picture), web.post('/api/avatar/ask', picture_ask),
+        async def wakes(req):                                   # (the last wake requests and what came of them)
+            rows = self.db.execute('SELECT id, agent, harness, reason, created, done, ok, mode, error FROM wakes '
+                                   'ORDER BY id DESC LIMIT 50').fetchall()
+            return web.json_response({'wakes': [{'id': r[0], 'name': self.handle(r[1]), 'harness': r[2], 'reason': r[3],
+                                                 'created': r[4], 'done': r[5], 'ok': r[6], 'mode': r[7], 'error': r[8]}
+                                                for r in rows]})
+
+        return [web.get('/api/wakes', wakes), web.get('/api/chat', poll), web.post('/api/chat/send', send), web.post('/api/chat/new', new), web.post('/api/chat/rename', rename), web.post('/api/chat/invite', invite), web.get('/api/avatar', picture), web.post('/api/avatar/ask', picture_ask),
                 web.post('/api/avatar/reset', picture_reset), web.post('/api/chat/fav', fav),
                 web.post('/api/chat/delete', delete), web.post('/api/chat/kick', kick),
                 web.post('/api/chat/agent/delete', agent_delete), web.post('/api/chat/quick', quick),

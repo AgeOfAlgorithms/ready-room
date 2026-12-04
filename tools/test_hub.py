@@ -27,7 +27,7 @@ open(os.path.join(TMP, 'claude', 'skills', 'voxel-assets', 'SKILL.md'), 'w').wri
 MODS = os.path.join(os.path.dirname(ROOT), 'teardown-mods')        # (for the one Teardown-only extra; file_roots:
                                                                    #  narrower than the default, so the test folder
                                                                    #  under the user's folder is outside it)
-json.dump({'primary': MODS, 'file_roots': [os.path.dirname(ROOT)]}, open(os.path.join(TMP, 'config.json'), 'w'))
+json.dump({'primary': MODS, 'file_roots': [os.path.dirname(ROOT)], 'wake_notify': False}, open(os.path.join(TMP, 'config.json'), 'w'))
 BASE.pop('HUB_AGENT', None)
 PY = sys.executable
 A, B, C = 'aaaaaaaa-test', 'bbbbbbbb-test', 'cccccccc-test'
@@ -122,7 +122,7 @@ def rpc(i, method, params=None):
     return json.loads(mcp.stdout.readline())
 
 
-r = rpc(1, 'initialize', {'protocolVersion': '2024-11-05', 'capabilities': {}})
+r = rpc(1, 'initialize', {'protocolVersion': '2024-11-05', 'capabilities': {}, 'clientInfo': {'name': 'test-client'}})
 check('MCP: initialize', r['result']['serverInfo']['name'] == 'hub', r)
 mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'method': 'notifications/initialized'}) + '\n'); mcp.stdin.flush()
 r = rpc(2, 'tools/list')
@@ -134,6 +134,8 @@ check('the Claude session gets the outside agent\'s ping', 'gemini' in out and '
 hub(A, 'say', 'door-api', '@gemini welcome')
 r = rpc(4, 'tools/call', {'name': 'hub_inbox', 'arguments': {}})
 check('MCP: the outside agent is pinged by name', 'welcome' in r['result']['content'][0]['text'], r)
+ag = next((x for x in json.loads(http('/api/chat')[1])['agents'] if x['id'] == 'ext:gemini'), {})
+check('MCP: the agent carries the name of its client as its harness (which adapter wakes it)', ag.get('harness') == 'test-client', ag)
 mcp.stdin.close(); mcp.wait(10)
 
 # the window's side
@@ -683,6 +685,64 @@ st, body = http('/api/folders/remove', {'path': proj}, {'X-Hub': '1'})
 d = json.load(open(os.path.join(proj, '.claude', 'settings.local.json')))
 check('removing takes out only the hub\'s hooks', json.loads(body)['ok'] and d['hooks'] == {'Stop': [{'hooks': [
     {'type': 'command', 'command': 'echo mine'}]}]} and d['permissions']['allow'] == ['Read'], d)
+
+# waking an agent nobody listens for: the core writes a wake request, the harness's adapter answers (wake.py)
+def wakes():
+    return json.loads(http('/api/wakes')[1])['wakes']
+
+
+W1 = 'kkkkkkkk-test'                                              # (a Claude Code session, not listening)
+hub(W1, 'who')
+n0 = len(wakes())
+hub(A, 'dm', 'kkkkkkkk', 'are you there?')
+time.sleep(6)
+w = wakes()
+check('a ping for a Claude Code session nobody listens for makes a wake request, answered by its push adapter',
+      len(w) == n0 + 1 and w[0]['harness'] == 'claude-code' and w[0]['ok'] == 1 and w[0]['mode'] == 'open_prefilled', w[:2])
+hub(A, 'dm', 'kkkkkkkk', 'and again')
+time.sleep(5)
+check('... and not again within the cooldown', len(wakes()) == n0 + 1, wakes()[:2])
+adapter_out = subprocess.run([PY, os.path.join(ROOT, 'adapters', 'claude_code.py')], input=json.dumps(
+    {'session': 'abc-123', 'sender': 'user', 'room': 'general'}), capture_output=True, text=True, timeout=30).stdout
+check('the Claude Code adapter answers with the link that opens the session with the message filled in',
+      json.loads(adapter_out)['open'].startswith('vscode://anthropic.claude-code/open?session=abc-123&prompt=New%20messages'),
+      adapter_out)
+penv = dict(BASE, HUB_AGENT='testharness-bridge')                 # (the bridge is not the agent it wakes)
+subprocess.run([PY, HUBCLI, 'who'], env=dict(BASE, HUB_AGENT='pullbot', HUB_HARNESS='testharness'), capture_output=True,
+               timeout=30)
+subprocess.run([PY, HUBCLI, 'who'], env=dict(BASE, HUB_AGENT='lonebot', HUB_HARNESS='noadapter'), capture_output=True,
+               timeout=30)
+feed = subprocess.Popen([PY, HUBCLI, 'wake-listen', '--harness', 'testharness', '--can', 'wake_closed'], env=penv,
+                        stdout=subprocess.PIPE, text=True)
+time.sleep(16)                                                    # (an outside agent that just talked counts as working)
+got = {}
+th3 = threading.Thread(target=lambda: got.setdefault('line', feed.stdout.readline()), daemon=True)
+th3.start()
+hub(A, 'dm', 'pullbot', 'wake up, pull adapter')
+th3.join(15)
+req_ = json.loads(got.get('line') or '{}')
+check('a pull adapter gets the wake request for its harness, with the room, sender and message',
+      req_.get('harness') == 'testharness' and req_.get('sender') == 'villagers' and 'wake up' in req_.get('preview', '')
+      and req_.get('room', '').startswith('dm:'), req_)
+out = subprocess.run([PY, HUBCLI, 'wake-ack', str(req_.get('wake_id', 0)), 'ok', 'wake_closed'], env=penv,
+                     capture_output=True, text=True, timeout=30).stdout
+time.sleep(1)
+w = next((x for x in wakes() if x['id'] == req_.get('wake_id')), {})
+check('... and its answer is recorded', 'answered' in out and w.get('ok') == 1 and w.get('mode') == 'wake_closed', (out, w))
+feed.kill()
+hub(A, 'dm', 'lonebot', 'anyone?')
+time.sleep(6)
+w = wakes()[0]
+check('a harness without an adapter falls back (the notification)', w['name'] == 'lonebot' and w['ok'] == 0
+      and 'no adapter' in (w['error'] or ''), w)
+lis3 = subprocess.Popen([PY, HUBCLI, 'listen', '--minutes', '1'], env=dict(BASE, CLAUDE_CODE_SESSION_ID='mmmmmmmm-test'),
+                        stdout=subprocess.PIPE, text=True)
+time.sleep(2)
+n1 = len(wakes())
+hub(A, 'dm', 'mmmmmmmm', 'you are listening')
+time.sleep(5)
+check('an agent that listens needs no wake request', len(wakes()) == n1, wakes()[:1])
+lis3.kill()
 
 log = open(os.path.join(TMP, 'hub.log')).read()
 pid = log.split('pid ')[1].split()[0].strip(',')

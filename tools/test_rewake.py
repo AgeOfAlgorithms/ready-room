@@ -5,7 +5,7 @@ such a hook holds the session's start until it ends, seen 2026-12-03),
 a headless Claude Code session (stream-json, kept open, a small model) answers once, sits idle, gets a direct message
 in the hub, and must take a new turn by itself - once, not once per armed hook.
 
-    python tools/test_rewake.py [--model haiku]
+    python tools/test_rewake.py [--model haiku] [--claude <path to claude>]
 
 Needs the `claude` command. Costs a few small model turns.
 """
@@ -49,7 +49,9 @@ cmd = '"%s" "%s" listen --rewake --minutes 30' % (PY.replace('\\', '/'), HUBCLI.
 hook = [{'hooks': [{'type': 'command', 'command': cmd, 'asyncRewake': True, 'timeout': 1900}]}]
 json.dump({'hooks': {'Stop': hook}}, open(os.path.join(proj, '.claude', 'settings.json'), 'w'))
 
-claude = shutil.which('claude')
+claude = (sys.argv[sys.argv.index('--claude') + 1] if '--claude' in sys.argv     # (default: the VS Code extension's
+          else os.environ.get('CLAUDE_CODE_EXECPATH') or shutil.which('claude'))   #  own binary when run from it)
+print('claude:', claude)
 p = subprocess.Popen([claude, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
                       '--model', MODEL, '--setting-sources', 'project'], cwd=proj, env=ENV, stdin=subprocess.PIPE,
                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8')
@@ -108,6 +110,15 @@ try:
     check('... once (one armed listener, not one per hook)', len(results()) == 2, len(results()))
     armed = wait(lambda: any(a.get('listening') for a in api('/api/chat')['agents'] if sid and sid[:8] in json.dumps(a)), 30)
     check('after that turn the Stop hook arms it again', armed)
+    p.stdin.close()                                            # (the session ends: its armed listener must go too,
+    try:                                                       #  or it would swallow pings for a session that is gone)
+        p.wait(15)
+    except subprocess.TimeoutExpired:                          # (it waits for its async hook: closed like a window)
+        subprocess.run(['taskkill', '/F', '/PID', str(p.pid)] if os.name == 'nt' else ['kill', str(p.pid)],
+                       capture_output=True)
+    gone = wait(lambda: not any(a.get('listening') for a in api('/api/chat')['agents'] if sid and sid[:8] in json.dumps(a)), 20)
+    check('when the session ends, its armed listener ends with it', gone,
+          [a for a in api('/api/chat')['agents'] if sid and sid[:8] in json.dumps(a)])
 finally:
     try:
         p.stdin.close()

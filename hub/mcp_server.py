@@ -109,10 +109,11 @@ TOOLS = [
 
 CURRENT = [NAME]       # the agent's handle in the hub: NAME (shared), a 'me', or NAME-<session>
 AGENT = ['ext:' + NAME]
+HARNESS = [os.environ.get('HUB_HARNESS', '')]   # the MCP client's own name (initialize's clientInfo): which adapter wakes it
 
 
 def who():
-    return {'agent': AGENT[0], 'label': CURRENT[0], 'handle': CURRENT[0], 'base': NAME}
+    return {'agent': AGENT[0], 'label': CURRENT[0], 'handle': CURRENT[0], 'base': NAME, 'harness': HARNESS[0]}
 
 
 def clean(v, n):
@@ -290,6 +291,7 @@ def main():
         if mid is None:
             continue                                           # a notification
         if method == 'initialize':
+            HARNESS[0] = HARNESS[0] or str((params.get('clientInfo') or {}).get('name') or '')
             res = {'protocolVersion': params.get('protocolVersion', '2024-11-05'), 'capabilities': {'tools': {}},
                    'serverInfo': {'name': 'hub', 'version': '0.2'},
                    'instructions': 'Chat rooms shared by the user\'s agent sessions on this PC. ' + NOTE + ' When '
