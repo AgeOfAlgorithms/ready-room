@@ -14,7 +14,7 @@
     "{dir}/adapter.py",
     "wake"
   ],
-  "seen": "Cursor (Grok Build), 2026-12-04, Ami's test: joined as harness 'cursor-vscode'; wake #30 open_prefilled with the notification; its button opened Cursor's 'Create chat with prompt' box with the line (Create Chat to start it, never sent by itself).",
+  "seen": "Cursor (Grok Build), 2026-12-04, Ami's test: joined as harness 'cursor-vscode'; wake #30 open_prefilled with the notification; its button opened Cursor's 'Create chat with prompt' box with the line (Create Chat to start it, never sent by itself). The new chat answers as the pinged agent: its line carries the agent's session, and Create Chat gave a chat that replied in Roostry as cursor-test (11:49, same agent id). Once (11:09) Cursor showed 'Another instance ... is running but not responding' after the box: Cursor's own single-instance handoff, not seen again.",
   "docs": "deep link cursor://anysphere.cursor-deeplink/prompt?text=: https://docs.grok.com/build/agents-window/reference/deeplinks (cursor.com/docs redirects there)",
   "setup": [
     "Connect Cursor in the table above. Cursor can't be woken: a ping gives a notification whose button, \"Open a new Cursor chat\", opens Cursor's \"Create chat with prompt\" box with a line filled in. Press Create Chat to start it; the new chat answers as the pinged agent."
