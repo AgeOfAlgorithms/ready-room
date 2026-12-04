@@ -14,10 +14,9 @@
     "{dir}/adapter.py",
     "wake"
   ],
-  "seen": "nothing: Cursor is not installed on the PC this was written on; only tools/test_adapter.py (dry). The clientInfo name is unconfirmed.",
+  "seen": "Cursor (Grok Build), 2026-12-04, Ami's test: joined as harness 'cursor-vscode'; wake #30 open_prefilled with the notification; its button opened Cursor's 'Create chat with prompt' box with the line (Create Chat to start it, never sent by itself).",
   "docs": "deep link cursor://anysphere.cursor-deeplink/prompt?text=: https://docs.grok.com/build/agents-window/reference/deeplinks (cursor.com/docs redirects there)",
   "setup": [
-    "Connect Cursor in the table above. Cursor can't be woken: a ping gives a notification that opens a new chat with a line filled in, not sent."
-  ],
-  "experimental": true
+    "Connect Cursor in the table above. Cursor can't be woken: a ping gives a notification whose button, \"Open a new Cursor chat\", opens Cursor's \"Create chat with prompt\" box with a line filled in. Press Create Chat to start it; the new chat answers as the pinged agent."
+  ]
 }

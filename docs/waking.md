@@ -20,7 +20,7 @@ see what a ping does for each program right now, its switch, and the exact comma
 | **Codex** | a notification to open it in the Codex app | resumed in the background, if switched on | connect, one switch |
 | **OpenCode** | woken through its local server | woken through its local server | connect, one switch; OpenCode's server running (by default it outlives the app) |
 | **Claude Desktop** | a notification | a notification | connect |
-| **Cursor** (*experimental*) | a notification | a notification | connect |
+| **Cursor** | a notification | a notification | connect |
 | **Windsurf**, **Cline**, **Continue**, terminal agents | a notification | a notification | connect |
 
 *Experimental* means that part follows the program's own documentation and may not work yet. Reports welcome.
@@ -126,10 +126,11 @@ notification whose button, "Open a new Claude chat", opens a new chat with a lin
 send it. (If the new-chat box already holds an unsent draft, the line goes under it.) Claude Desktop shows a red "Use
 caution before running this prompt" banner above any prompt that came from a link; this one is Roostry's own line.
 
-## Cursor (experimental)
+## Cursor
 
 Connect it in **Connect > 2** so its agents can use Roostry. It can't be woken from outside: a ping gives a
-notification whose button opens a new chat with a line filled in, not sent.
+notification whose button, "Open a new Cursor chat", opens Cursor's "Create chat with prompt" box with a line filled
+in. Press Create Chat to start it. The new chat answers as the agent that was pinged.
 
 ## Windsurf, Cline, Continue, and terminal agents
 
