@@ -311,11 +311,14 @@ class Chat:
     def message_status(self, room_id):
         """what became of the user's requests in a room, per agent they pinged: delivered, seen, working, replied.
         It accumulates (the user, 2026-12-03): every agent that still owes an answer to one of the user's messages
-        here keeps its line until it replies (or STATUS_KEEP passes); 'replied' shows only for the latest message."""
+        here keeps its line until it replies (or STATUS_KEEP passes); 'replied' shows only for the latest message.
+        An agent at work shows as working in every room where it was pinged and has not answered since (the user,
+        2026-12-04), not only where its latest request is: the hub cannot see which request it is on ('also'). That
+        includes a ping someone else sent it here, such as the orchestrator passing a request on ('passed')."""
         ids = [r[0] for r in self.db.execute("SELECT id FROM messages WHERE room=? AND author='user' AND ts>? ORDER BY id",
                                              (room_id, time.time() - self.STATUS_KEEP))]
         if not ids:
-            return []
+            return self.passed_status(room_id, set())
         latest_user = ids[-1]
         rows = self.db.execute('SELECT agent, MAX(msg) FROM inbox WHERE msg IN (%s) GROUP BY agent ORDER BY MAX(msg)'
                                % ','.join('?' * len(ids)), ids).fetchall()
@@ -337,12 +340,31 @@ class Chat:
             if replied and str(agent).startswith('ext:'):     # (its reply was itself a call to the hub: only a said 'working' counts)
                 d = self.declared.get(agent)
                 busy = bool(d and time.time() - d[0] < 600)
-            state = ('working' if on_this and busy else 'replied' if replied else 'seen' if read
+            state = ('working' if busy and (on_this or not replied) else 'replied' if replied else 'seen' if read
                      else 'waiting' if agent == BOSS else 'delivered')
             out.append({'name': self.handle(agent), 'state': state, 'msg': mid, 'listening': bool(self.listeners.get(agent)),
                         'note': self.working_note(agent)[1] if state == 'working' else '',
+                        'also': state == 'working' and not on_this,
                         'open': agent == BOSS or not agent.startswith(('ext:',)) and agent[:8] in self.hub.names()
                         or agent.startswith('ext:')})
+        return out + self.passed_status(room_id, {agent for agent, _ in rows})
+
+    def passed_status(self, room_id, have):
+        """agents at work that someone other than the user pinged in this room and that have not posted here since
+        (the orchestrator passing the user's request on): a 'working' line, and nothing at all once they are idle"""
+        out, boss = [], self.boss()
+        for agent, mid in self.db.execute(
+                "SELECT i.agent, MAX(i.msg) FROM inbox i JOIN messages m ON m.id=i.msg WHERE m.room=? AND m.ts>? AND "
+                "m.author!='user' AND i.why IN ('mention','dm') GROUP BY i.agent ORDER BY MAX(i.msg)",
+                (room_id, time.time() - self.STATUS_KEEP)).fetchall():
+            if agent in have or agent in ('user', BOSS) or not self.working(agent):
+                continue
+            who = [agent] + ([BOSS] if agent == boss else [])
+            if self.db.execute('SELECT 1 FROM messages WHERE room=? AND id>? AND author IN (%s)' % ','.join('?' * len(who)),
+                               [room_id, mid] + who).fetchone():
+                continue
+            out.append({'name': self.handle(agent), 'state': 'working', 'msg': mid, 'listening': bool(self.listeners.get(agent)),
+                        'note': self.working_note(agent)[1], 'also': True, 'passed': True, 'open': True})
         return out
 
     def boss_about(self):

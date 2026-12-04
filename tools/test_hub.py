@@ -626,14 +626,37 @@ http('/api/chat/send', {'room': lr2, 'text': '@aaaaaaaa run the long test'}, {'X
 res2 = {}
 th2 = threading.Thread(target=lambda: res2.setdefault('o', subprocess.run(
     [PY, os.path.join(ROOT, 'tools', 'turn.py'), 'run', '--what', 'late-room: long test', '--excl', 'gpu', '--', PY, '-c',
-     'import time; time.sleep(12)'], env=dict(BASE, CLAUDE_CODE_SESSION_ID=A), capture_output=True, text=True, timeout=60)))
+     'import time; time.sleep(25)'], env=dict(BASE, CLAUDE_CODE_SESSION_ID=A), capture_output=True, text=True, timeout=60)))
 th2.start()
 time.sleep(4)
 stt = [x for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status'] if x['state'] == 'working']
 check('a session whose task runs in the queue shows as working, with the task', any('long test' in x['note'] for x in stt), stt)
 check('... and its room gets the dots', next(r for r in json.loads(http('/api/chat')[1])['rooms'] if r['id'] == lr2)['working'])
 rs = json.loads(http('/api/chat')[1])['rooms']
-check('... but no other room it is in', [r['name'] for r in rs if r.get('working')] == ['late-room'], [r['name'] for r in rs if r.get('working')])
+base = sorted(r['name'] for r in rs if r.get('working'))          # (late-room, and rooms from above that still wait for it)
+check('... but no room where nobody asked it anything', 'late-room' in base and 'general' not in base, base)
+# ... and in every room that still waits for its answer (the user, 2026-12-04): an older request of the user's that it
+# never answered, and a ping another agent passed on to it; not a room where it answered
+for nm in ('owes-room', 'passed-room', 'answered-room'):
+    http('/api/chat/new', {'name': nm, 'invite': ['aaaaaaaa', 'bbbbbbbb']}, {'X-Hub': '1'})
+rid = {r['name']: r['id'] for r in json.loads(http('/api/chat')[1])['rooms']}
+http('/api/chat/send', {'room': rid['answered-room'], 'text': '@aaaaaaaa an old one'}, {'X-Hub': '1'})
+hub(A, 'say', 'answered-room', 'done that')
+http('/api/chat/send', {'room': rid['owes-room'], 'text': '@aaaaaaaa an older job'}, {'X-Hub': '1'})
+said = hub(B, 'say', 'passed-room', '@aaaaaaaa the user asks for this too')
+http('/api/chat/send', {'room': lr2, 'text': '@aaaaaaaa run the long test again'}, {'X-Hub': '1'})   # (its latest request)
+rs = json.loads(http('/api/chat')[1])['rooms']
+check('an agent at work shows the dots in every room that waits for its answer, not where it answered',
+      sorted(r['name'] for r in rs if r.get('working')) == sorted(base + ['owes-room', 'passed-room']),
+      [sorted(r['name'] for r in rs if r.get('working')), said])
+so = [x for x in json.loads(http('/api/chat?room=%d' % rid['owes-room'])[1])['status'] if x['state'] == 'working']
+sp = [x for x in json.loads(http('/api/chat?room=%d' % rid['passed-room'])[1])['status'] if x['state'] == 'working']
+check('... marked as "not answered here yet", the passed-on ping too', so and so[0].get('also') and sp
+      and sp[0].get('passed') and sp[0].get('also'), [so, sp])
+hub(A, 'say', 'owes-room', 'the older job is done')
+rs = json.loads(http('/api/chat')[1])['rooms']
+check('... and its post in a room ends it there only', sorted(r['name'] for r in rs if r.get('working'))
+      == sorted(base + ['passed-room']), sorted(r['name'] for r in rs if r.get('working')))
 th2.join(60)
 
 # the user edits rooms, and attaches files
