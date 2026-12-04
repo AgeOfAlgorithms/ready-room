@@ -136,6 +136,12 @@
   .bar .used { background: var(--acc); }
   .bar .held { background: repeating-linear-gradient(135deg, var(--held) 0 4px, transparent 4px 8px); }
   .meter .foot { color: var(--dim); font-size: calc(12px * var(--fs, 1)); margin-top: 6px; }
+  .limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .limits .plan { margin-top: 8px; } .limits .plan .top { display: flex; justify-content: space-between; gap: 8px;
+    font-size: calc(13px * var(--fs, 1)); } .limits .plan .bar { margin-top: 4px; }
+  .limits .plan.hot .bar .used { background: var(--bad); }
+  .limits .na { grid-column: 1 / -1; color: var(--dim); font-size: calc(12.5px * var(--fs, 1)); min-width: 0;
+                overflow-wrap: anywhere; }
 
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
   .card { background: var(--panel); border-radius: 10px; padding: 14px 16px; border-left: 3px solid var(--ok);
@@ -447,6 +453,8 @@
 <div class="banner"><div class="dot" id="dot"></div><div><div class="head" id="head">Connecting…</div>
   <div class="sub" id="sub"></div></div></div>
 <div class="meters" id="meters"></div>
+<h2>Plan limits</h2>
+<div class="limits" id="limits"><div class="hint">Asking the harnesses…</div></div>
 <h2>Running</h2>
 <div id="running"></div>
 <h2>Waiting</h2>
@@ -673,6 +681,37 @@ function mini(name, use, est, unit, fmt, from) {
     h('span', {class: 'r num'}, (known ? fmt(use) : '?') + ' / ' + fmt(est) + ' ' + unit));
 }
 
+// Plan limits: what each harness's adapter reports from a documented source (adapters/*/adapter.json "usage")
+function resetsAt(ts) {
+  const m = Math.round((ts * 1000 - Date.now()) / 60000);
+  if (m < 1) return 'resets now';
+  if (m < 90) return 'resets in ' + m + ' min';
+  if (m < 36 * 60) return 'resets in ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  return 'resets ' + new Date(ts * 1000).toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'}) +
+    ' ' + new Date(ts * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+}
+function agoAt(ts) { const m = Math.round((Date.now() - ts * 1000) / 60000);   // (a time stamp; ago() takes seconds)
+  return m < 1 ? 'just now' : m < 90 ? m + ' min ago' : m < 48 * 60 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
+async function loadUsage() {
+  if (view !== 'queue' || document.hidden) return;
+  let r;
+  try { r = await (await fetch('/api/usage', {cache: 'no-store'})).json(); } catch (e) { return; }
+  const ok = r.usage.filter(u => u.ok), na = r.usage.filter(u => !u.ok);
+  put('limits', r.usage.map(u => [u.ok, (u.plans || []).map(p => Math.round(p.used_pct || 0)), u.as_of]).concat([Math.floor(Date.now() / 60000)]), () => [
+    ...ok.map(u => h('div', {class: 'meter'},
+      h('div', {class: 'top'}, h('span', {class: 'name'}, u.name)),
+      ...(u.plans || []).map(p => h('div', {class: 'plan' + ((p.used_pct || 0) >= 90 ? ' hot' : '')},
+        h('div', {class: 'top'}, h('span', {}, p.name), h('span', {class: 'num'}, p.used_pct != null ? Math.round(p.used_pct) + ' % used' : '?')),
+        h('div', {class: 'bar'}, h('i', {class: 'used', style: 'width:' + Math.min(100, p.used_pct || 0) + '%'})),
+        p.resets_at ? h('div', {class: 'foot num'}, resetsAt(p.resets_at)) : null)),
+      h('div', {class: 'foot', title: u.source || ''}, u.as_of ? 'as of ' + agoAt(u.as_of) + (u.source ? ' · ' + u.source : '') : (u.source || '')))),
+    ...na.filter(u => !/does not report usage/.test(u.error || '')).map(u => h('div', {class: 'na'}, h('b', {}, u.name), ': ' + (u.error || 'not available'))),
+    na.some(u => /does not report usage/.test(u.error || '')) ? h('div', {class: 'na'}, 'No usage source for: ' +
+      na.filter(u => /does not report usage/.test(u.error || '')).map(u => u.name).join(', ')) : null,
+    !r.usage.length ? h('div', {class: 'hint'}, 'No harness adapters found.') : null]);
+}
+setInterval(loadUsage, 60000);
+
 let tab = localStorage.getItem('tab') || 'recent', state = null;
 function render(s) {
   const sys = s.sys, run = s.running, wait = s.waiting;
@@ -787,6 +826,7 @@ function setView(v) {
   $('nav-folders').className = v === 'folders' ? 'on' : '';
   $('view-overview').hidden = v !== 'overview'; $('nav-overview').className = v === 'overview' ? 'on' : '';
   if (v === 'folders') loadFolders();
+  if (v === 'queue') loadUsage();
   $('view-settings').hidden = v !== 'settings'; $('nav-settings').className = v === 'settings' ? 'on' : '';
   if (v === 'overview') loadOverview();
   if (G.fg) { if (v === 'overview') { G.fg.resumeAnimation(); graphSize(); } else G.fg.pauseAnimation(); }

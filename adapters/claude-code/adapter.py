@@ -65,6 +65,11 @@ def statusline():
         d = {}
     rl = d.get('rate_limits') or {}
     shown = []
+    try:                                                       # (that it ran at all, with or without limits)
+        os.makedirs(os.path.dirname(STATE), exist_ok=True)
+        json.dump({'as_of': time.time(), 'rate_limits': bool(rl)}, open(STATE.replace('.json', '-seen.json'), 'w'))
+    except OSError:
+        pass
     if any(isinstance(rl.get(k), dict) for k, _ in WINDOWS):
         try:
             os.makedirs(os.path.dirname(STATE), exist_ok=True)
@@ -86,8 +91,13 @@ def usage():
     try:
         st = json.load(open(STATE, encoding='utf-8'))
     except (OSError, ValueError):
-        return {'ok': False, 'error': 'not reported yet: Claude Code gives the plan\'s limits to the status line after a '
-                'session\'s first reply (Pro, Max and Ultra plans)'}
+        try:
+            json.load(open(STATE.replace('.json', '-seen.json'), encoding='utf-8'))
+            return {'ok': False, 'error': 'Roostry\'s status line runs, but Claude Code gave it no plan limits (they come '
+                    'only on Pro, Max and Ultra plans, after a session\'s first reply)'}
+        except (OSError, ValueError):
+            return {'ok': False, 'error': 'no Claude Code session has run Roostry\'s status line yet (it gets the plan\'s '
+                    'limits; the VS Code panel may not run status lines, a terminal session does)'}
     now, plans = time.time(), []
     for k, label in WINDOWS:
         w = st.get('rate_limits', {}).get(k)
