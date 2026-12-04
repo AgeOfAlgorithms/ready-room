@@ -13,20 +13,6 @@
     --hover: #343a47; --scroll: #2b303b; --scroll2: #454d60; --graph1: #232836; --fs: 1;
     --c-com: #7b8496; --c-key: #c792ea; --c-str: #a5d67c; --c-num: #f6a66a; --c-fn: #7fb4ff; --c-type: #5fd0c5; --c-var: #e6c07b; --c-meta: #8b93a1;
   }
-  :root[data-theme="paper"] {
-    --bg: #e7e0d0; --panel: #f6f1e6; --panel2: #e9e2d2; --line: #d2c9b5; --fg: #1c1b19; --dim: #6c6557;
-    --ok: #2f7d4f; --warn: #b3700a; --bad: #b3261e; --acc: #cf3f22; --held: #a59d8b; --on-acc: #fffaf0; --pip: #2a6f97;
-    --acc-soft: rgba(207,63,34,.11); --sel: rgba(207,63,34,.22);
-    --hover: #dbd3c0; --scroll: #cdc4af; --scroll2: #a79e89; --graph1: #fbf8f0;
-    --c-com: #8a8271; --c-key: #a8301a; --c-str: #2f6f3e; --c-num: #96560f; --c-fn: #1d4f91; --c-type: #0f6f6a; --c-var: #7a4a00; --c-meta: #6c6557;
-  }
-  :root[data-theme="deck"] {
-    --bg: #171716; --panel: #21211f; --panel2: #2c2c29; --line: #3b3b36; --fg: #efe9dc; --dim: #9a9482;
-    --ok: #86c25f; --warn: #f0934a; --bad: #e5533d; --acc: #f5c400; --held: #605d52; --on-acc: #1b1b19; --pip: #5ec8e5;
-    --acc-soft: rgba(245,196,0,.14); --sel: rgba(245,196,0,.30);
-    --hover: #383832; --scroll: #34342f; --scroll2: #56544b; --graph1: #282825;
-    --c-com: #8a8573; --c-key: #f5c400; --c-str: #a8cf7a; --c-num: #f0934a; --c-fn: #8ec7ff; --c-type: #6fd0c0; --c-var: #e0b860; --c-meta: #9a9482;
-  }
   :root[data-theme="signal"] {
     --bg: #0b1b30; --panel: #11263f; --panel2: #19324f; --line: #26446a; --fg: #f1e8d6; --dim: #93a3b8;
     --ok: #5ec08a; --warn: #f2b33d; --bad: #ef6a5a; --acc: #f0641e; --held: #4d6583; --on-acc: #ffffff; --pip: #7fd3c7;
@@ -1105,24 +1091,22 @@ $('nav-library').onclick = () => setView('library');
 setInterval(loadLibrary, 10000);
 
 // settings: theme and text size, kept by the hub (hub/data/config.json), applied to the whole window
-const UI = {theme: 'paper', fs: 1};
+const UI = {theme: 'pressroom', fs: 1};
 const systemLight = window.matchMedia('(prefers-color-scheme: light)');
-const THEMES = [['paper', 'Paper & Ink', 'light', 'warm paper, black ink, one red', ['#e7e0d0', '#f6f1e6', '#1c1b19', '#cf3f22']],
-                ['midnight', 'Midnight', 'dark', 'the first look: dark blue-grey', ['#15171c', '#1e2128', '#e6e8ec', '#4f8cff']],
-                ['deck', 'Flight Deck', 'dark', 'charcoal and safety yellow', ['#171716', '#21211f', '#efe9dc', '#f5c400']],
-                ['signal', 'Signal', 'dark', 'navy, cream, signal orange', ['#0b1b30', '#11263f', '#f1e8d6', '#f0641e']],
-                ['daylight', 'Daylight', 'light', 'cool white and blue', ['#eef0f4', '#ffffff', '#1b1f27', '#2f6fed']],
-                ['pressroom', 'Pressroom', 'light', 'letterpress cream, charcoal ink, vermilion', ['#ede6d6', '#f7f2e7', '#23211e', '#c93b2b']],
+const THEMES = [['pressroom', 'Pressroom', 'light', 'letterpress cream, charcoal ink, vermilion', ['#ede6d6', '#f7f2e7', '#23211e', '#c93b2b']],
                 ['pressroom-dark', 'Pressroom Night', 'dark', 'charcoal, cream, vermilion', ['#191816', '#22211e', '#ede6d6', '#e0503d']],
                 ['pine', 'Pine & Ochre', 'light', 'bone parchment, forest green, warm ochre', ['#f5f2eb', '#fbf9f4', '#1f5c4a', '#d48b22']],
                 ['pine-dark', 'Pine & Ochre Night', 'dark', 'deep pine, sage green, ochre', ['#141a18', '#1b2320', '#4fa98a', '#e3a038']],
                 ['brass', 'Brass & Carbon', 'light', 'warm stone, carbon ink, antique brass', ['#f5f3ee', '#fcfbf8', '#1e1d1b', '#c29138']],
                 ['brass-dark', 'Brass & Carbon Night', 'dark', 'carbon, stone, antique brass', ['#161615', '#1f1f1d', '#efece4', '#d2a249']],
-                ['system', 'Match Windows', '', 'Paper & Ink by day, Midnight when Windows is dark', ['#e7e0d0', '#f6f1e6', '#15171c', '#1e2128']]];
-const OLD_THEME = {dark: 'midnight', light: 'daylight'};
+                ['midnight', 'Midnight', 'dark', 'the first look: dark blue-grey', ['#15171c', '#1e2128', '#e6e8ec', '#4f8cff']],
+                ['signal', 'Signal', 'dark', 'navy, cream, signal orange', ['#0b1b30', '#11263f', '#f1e8d6', '#f0641e']],
+                ['daylight', 'Daylight', 'light', 'cool white and blue', ['#eef0f4', '#ffffff', '#1b1f27', '#2f6fed']],
+                ['system', 'Match Windows', '', 'Pressroom by day, Midnight when Windows is dark', ['#ede6d6', '#f7f2e7', '#15171c', '#1e2128']]];
+const OLD_THEME = {dark: 'midnight', light: 'daylight', paper: 'pressroom', deck: 'brass-dark'};   // (removed themes: the nearest one)
 function applySettings(st) {
-  if (st) { UI.theme = OLD_THEME[st.theme] || st.theme || 'paper'; UI.fs = Math.max(0.8, Math.min(1.6, +st.fs || 1)); }
-  const name = UI.theme === 'system' ? (systemLight.matches ? 'paper' : 'midnight') : UI.theme;
+  if (st) { UI.theme = OLD_THEME[st.theme] || st.theme || 'pressroom'; UI.fs = Math.max(0.8, Math.min(1.6, +st.fs || 1)); }
+  const name = UI.theme === 'system' ? (systemLight.matches ? 'pressroom' : 'midnight') : UI.theme;
   const t = THEMES.find(x => x[0] === name) || THEMES[0], root = document.documentElement;
   root.dataset.theme = t[0]; root.dataset.tone = t[2];
   root.style.setProperty('--fs', UI.fs);

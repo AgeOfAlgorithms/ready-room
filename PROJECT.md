@@ -172,9 +172,11 @@ for a new one or go back to the placeholder.
 ## Look
 
 Themes are sets of CSS variables in `ui.html` (`data-theme` on the root; `data-tone` = light | dark for the few rules
-that differ): **Paper & Ink** (the default, the user's choice: flat colours, warm paper, black ink, one red -
-the first dark navy / green look was "too AI-coded"), Midnight (that first look), Flight Deck, Signal, Daylight,
-and Match Windows. The graph's canvas reads its colours from the same variables. Text on the accent colour uses
+that differ): **Pressroom** (the default: letterpress cream, charcoal ink, vermilion - flat colours; the first dark
+navy / green look was "too AI-coded"), Pine & Ochre and Brass & Carbon (2026-12-03, from the naming discussion's
+palettes), each also as a Night (dark) theme, then Midnight (that first look), Signal, Daylight and Match Windows.
+Paper & Ink and Flight Deck were removed as too close to Pressroom and Brass & Carbon Night (the user, 2026-12-03);
+a saved old name maps to the nearest (`OLD_THEMES` / `OLD_THEME`). The graph's canvas reads its colours from the same variables. Text on the accent colour uses
 `--on-acc`. No gradients in the mark or the themes.
 
 ## Builds (the user, 2026-12-03: Windows and Linux, like Koetama)

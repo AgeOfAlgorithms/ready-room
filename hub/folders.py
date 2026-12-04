@@ -13,8 +13,10 @@ import time
 
 from aiohttp import web
 
-THEMES = ('paper', 'midnight', 'deck', 'signal', 'daylight', 'pressroom', 'pressroom-dark', 'pine', 'pine-dark', 'brass',
-          'brass-dark', 'system')
+THEMES = ('pressroom', 'pressroom-dark', 'pine', 'pine-dark', 'brass', 'brass-dark', 'midnight', 'signal', 'daylight',
+          'system')
+OLD_THEMES = {'paper': 'pressroom', 'deck': 'brass-dark', 'dark': 'midnight', 'light': 'daylight'}   # (removed: the
+#  user found Paper & Ink too close to Pressroom and Flight Deck to Brass & Carbon Night, 2026-12-03)
 EVENTS = (('SessionStart', 'start'), ('UserPromptSubmit', 'prompt'), ('Stop', 'stop'))
 MARK = 'hub_hook.py'
 
@@ -27,7 +29,8 @@ class Folders:
     def ui(self):
         """the window's settings (theme, text size)"""
         if getattr(self, '_ui', None) is None:
-            self._ui = self.cfg().get('ui') or {'theme': 'paper', 'fs': 1}
+            self._ui = dict(self.cfg().get('ui') or {'theme': 'pressroom', 'fs': 1})
+            self._ui['theme'] = OLD_THEMES.get(self._ui.get('theme'), self._ui.get('theme')) or 'pressroom'
         return self._ui
 
     def cfg(self):
@@ -283,7 +286,8 @@ class Folders:
                 return web.json_response({'ok': False}, status=403)
             b = await req.json()
             cfg = self.cfg()
-            cfg['ui'] = {'theme': b.get('theme') if b.get('theme') in THEMES else 'paper',
+            t = OLD_THEMES.get(b.get('theme'), b.get('theme'))
+            cfg['ui'] = {'theme': t if t in THEMES else 'pressroom',
                          'fs': max(0.8, min(1.6, float(b.get('fs') or 1)))}
             self.save(cfg)
             self._ui = cfg['ui']
