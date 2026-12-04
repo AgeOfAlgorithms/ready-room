@@ -73,7 +73,8 @@ def find(dirs, harness):
     if not harness:
         return None
     for spec in load(dirs):
-        if harness == spec['harness'] or harness in (spec.get('match') or []):
+        if harness == spec['harness'] or any(harness == m or (m.endswith('*') and harness.startswith(m[:-1]))
+                                             for m in spec.get('match') or []):   # ('name-*': a prefix)
             return spec
     return None
 

@@ -1863,7 +1863,7 @@ function family(a) {
   if (!m) return '';
   const f = FAMILIES.find(([re]) => re.test(m));
   if (f) return f[1];
-  const own = {'antigravity-client': 'gemini', 'claude-code': 'claude', 'codex-mcp-client': 'gpt', 'claude-ai': 'claude'}[a.harness];
+  const own = {'antigravity-client': 'gemini', 'claude-code': 'claude', 'codex-mcp-client': 'gpt', 'claude-ai': 'claude'}[a.harness] || (/^local-agent-mode-/.test(a.harness || '') ? 'claude' : '');
   if (own) return own;                                   // (a bare model name like "flash_lite": the program's own family)
   return (m.toLowerCase().match(/^[a-z]+/) || [''])[0];   // (one we do not know: its first word)
 }

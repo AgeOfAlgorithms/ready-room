@@ -14,7 +14,7 @@ your own. Copy `_template/` to start; folders starting with `_` are never used. 
 | key | meaning |
 |---|---|
 | `harness` | the label agents of this harness carry: the MCP client's `clientInfo.name`, `claude-code` for Claude Code's hooks, or `HUB_HARNESS` for agents that use `hub.py` |
-| `match` | more labels it answers for (optional) |
+| `match` | more labels it answers for (optional); one ending in `*` matches by prefix (`local-agent-mode-*`) |
 | `kind` | `push`: Roostry runs it for each request. `pull`: a bridge that the harness itself has to start connects to Roostry and takes the requests |
 | `can` | what it can do: `arm` (the harness keeps a listener armed, so wakes are rare), `wake_open` (wakes an open idle session), `wake_closed` (wakes or resumes a closed one), `open_prefilled` (opens the session, or a new chat, with the message filled in, not sent), `open` (opens the session, nothing filled in). Empty = notification only |
 | `unattended` | `true` if it starts a turn with nobody watching (the session then runs tools with its usual permissions), or a list of the capabilities that do. Those are used only for harnesses the user allowed: the Connect tab's switch per app, kept as `"wake_unattended": ["<harness>", ...]` in Roostry's `config.json`. A push adapter is told with `ROOSTRY_UNATTENDED=1` or `0` |
