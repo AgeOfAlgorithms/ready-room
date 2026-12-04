@@ -255,6 +255,8 @@ def _run(name, a):
 
 
 def main():
+    for stream in (sys.stdin, sys.stdout):                     # (MCP is UTF-8; Windows would read the pipe as cp1252
+        stream.reconfigure(encoding='utf-8', errors='replace')  #  and turn "×" into "Ã—")
     out = sys.stdout
     for raw in sys.stdin:
         raw = raw.strip()

@@ -187,6 +187,9 @@ def listen(minutes):
 
 
 def main():
+    for stream in (sys.stdin, sys.stdout):                     # (text in and out as UTF-8, also on a Windows console
+        if stream and hasattr(stream, 'reconfigure'):          #  or pipe, which would use cp1252)
+            stream.reconfigure(encoding='utf-8', errors='replace')
     a = sys.argv[1:]
     for opt in ('--agent', '--session'):                       # (anywhere on the line)
         if opt in a[:-1]:

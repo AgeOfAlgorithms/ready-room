@@ -16,6 +16,17 @@ from aiohttp import web
 
 import avatar as avatars
 
+def unmangle(text):
+    """UTF-8 that something read as cp1252 ("64Ã—64" for "64×64", "â€”" for an em dash) back to what was
+    written - only when the whole text turns back cleanly, so ordinary text is never touched"""
+    if 'Ã' not in text and 'â€' not in text:
+        return text
+    try:
+        return text.encode('cp1252').decode('utf-8')
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return text
+
+
 MENTION = re.compile(r'(?<![\w/\\.])@([A-Za-z0-9][A-Za-z0-9_.\-]*)')
 FILE_EXT = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
             '.webp': 'image/webp', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
@@ -775,6 +786,10 @@ class Chat:
             await writer.drain()
         op = msg.get('op')
         me = self.identify(msg)
+        if msg.get('handle'):                                  # (an outside agent's text: undo UTF-8 read as cp1252)
+            for k in ('text', 'question', 'details', 'note'):
+                if isinstance(msg.get(k), str):
+                    msg[k] = unmangle(msg[k])
 
         def need_room(create_dm=False):
             r = self.room(msg.get('room') or '')

@@ -335,6 +335,12 @@ c1 = mtxt(23, 'hub_join', {'conversation_id': '92a3ec9f-7c24-4265-b631-7d6bbd7e5
 c2 = mtxt(24, 'hub_join', {'conversation_id': '92a3ec9f-7c24-4265-b631-7d6bbd7e5d97'})
 check('MCP: joining with the app\'s conversation id names it, and joining again gives the same agent back',
       '@gemini-convo' in c1 and '@gemini-convo' in c2, (c1, c2))
+raw = json.dumps({'jsonrpc': '2.0', 'id': 40, 'method': 'tools/call', 'params': {'name': 'hub_say', 'arguments': {
+    'session': s1, 'room': 'general', 'text': 'a 64×64 picture — café ✓'}}}, ensure_ascii=False)
+mcp.stdin.flush(); mcp.stdin.buffer.write(raw.encode('utf-8') + b'\n'); mcp.stdin.buffer.flush()   # (as Antigravity: raw UTF-8)
+mcp.stdout.readline()
+gtexts = [m['text'] for m in json.loads(http('/api/chat?room=%d' % gid_)[1])['messages']]
+check('MCP: text in UTF-8 arrives intact (not "64Ã—64")', 'a 64×64 picture — café ✓' in gtexts, gtexts[-2:])
 mtxt(25, 'hub_join', {'name': 'gemini-modeled', 'model': 'gemini-3-pro'})
 ag_ = {x['handle']: x for x in json.loads(http('/api/chat')[1])['agents']}
 check('MCP: joining can say which model it runs on', ag_.get('gemini-modeled', {}).get('model') == 'gemini-3-pro',
