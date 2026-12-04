@@ -11,6 +11,7 @@ import sys
 import os
 import re
 import time
+import urllib.parse
 
 from aiohttp import web
 
@@ -31,6 +32,8 @@ MENTION = re.compile(r'(?<![\w/\\.])@([A-Za-z0-9][A-Za-z0-9_.\-]*)')
 FILE_EXT = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
             '.webp': 'image/webp', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
             '.log': 'text/plain; charset=utf-8'}
+LINKED = re.compile(r'(?<![\w/:.])(?:file:/{2,3})?(?:[A-Za-z]:[\\/]|/)[^\s"\'<>|*?`()\[\]]+\.(?:%s)(?!\w)(?!\.\w)' % '|'.join(
+    e[1:] for e in FILE_EXT), re.I)     # (an absolute path to a file of a kind the window shows, with or without file://)
 BOSS_NAME = 'Ami'                     # (after Cher Ami, the WWI carrier pigeon that got the message through)
 OLD_BOSS_NAMES = ('Pip',)
 BOSS_ABOUT = ('Ready Room\'s organiser: in every room, gets what you write without an @, opens rooms, sets schedules and '
@@ -531,6 +534,30 @@ class Chat:
             f.write(data)
         return path
 
+    def inside_roots(self, p):
+        """a real path inside the folders the window may show files from (or the uploads)"""
+        return any(os.path.commonpath([p, os.path.realpath(r)]) == os.path.realpath(r)
+                   for r in self.file_roots + [self.uploads]
+                   if os.path.splitdrive(p)[0].lower() == os.path.splitdrive(r)[0].lower())
+
+    def bring_files(self, text):
+        """an agent links a picture or note it keeps outside the folders the window may show (Antigravity keeps its
+        generated images in ~/.gemini/.../brain/<conversation>/): a copy goes into the uploads and the link points
+        at it - only files linked in the message, only the kinds the window shows, nothing else of that folder"""
+        def swap(m):
+            tok = m.group(0)
+            raw = re.sub(r'^file://', '', re.sub(r'^file:///(?=[A-Za-z]:)', '', tok, flags=re.I), flags=re.I)
+            raw = urllib.parse.unquote(raw) if raw != tok else raw
+            p = os.path.realpath(raw)
+            if (os.path.splitext(p)[1].lower() not in FILE_EXT or not os.path.isfile(p) or self.inside_roots(p)
+                    or os.path.getsize(p) > 30 * 1024 * 1024):
+                return tok
+            try:
+                return self.save_upload(os.path.basename(p), open(p, 'rb').read()).replace(os.sep, '/')
+            except OSError:
+                return tok
+        return LINKED.sub(swap, text)
+
     def kick_key(self, agent):
         """the id a removal is kept under: Ami's follows the role, not the session playing it"""
         return BOSS if agent != BOSS and agent == self.boss() else agent
@@ -669,6 +696,8 @@ class Chat:
     def post(self, author, room_id, text):
         """-> (message id, handles pinged, handles nobody answers to)"""
         text = str(text)[:MAX_TEXT]
+        if author not in ('user', 'system'):
+            text = self.bring_files(text)
         kind = 'system' if author == 'system' else ('user' if author == 'user' else 'agent')
         shown = BOSS if author not in ('system', 'user', BOSS) and author == self.boss() else author
         name = 'hub' if author == 'system' else self.handle(shown)
@@ -1115,10 +1144,7 @@ class Chat:
                 p = os.path.join(self.root, p)
             p = os.path.realpath(p)
             ext = os.path.splitext(p)[1].lower()
-            ok = any(os.path.commonpath([p, os.path.realpath(r)]) == os.path.realpath(r)
-                     for r in self.file_roots + [self.uploads]
-                     if os.path.splitdrive(p)[0].lower() == os.path.splitdrive(r)[0].lower())
-            if ext not in FILE_EXT or not ok or not os.path.isfile(p):
+            if ext not in FILE_EXT or not self.inside_roots(p) or not os.path.isfile(p):
                 return web.Response(status=404, text='not shown: outside the allowed folders, or not an image / .md')
             if os.path.getsize(p) > 30 * 1024 * 1024:
                 return web.Response(status=413, text='too large')

@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -341,6 +342,14 @@ mcp.stdin.flush(); mcp.stdin.buffer.write(raw.encode('utf-8') + b'\n'); mcp.stdi
 mcp.stdout.readline()
 gtexts = [m['text'] for m in json.loads(http('/api/chat?room=%d' % gid_)[1])['messages']]
 check('MCP: text in UTF-8 arrives intact (not "64Ã—64")', 'a 64×64 picture — café ✓' in gtexts, gtexts[-2:])
+outpic = os.path.join(TMP, 'brain', 'conv1', 'logo_1.png')           # (outside the folders the window may show)
+os.makedirs(os.path.dirname(outpic))
+open(outpic, 'wb').write(b'\x89PNG\r\n\x1a\n' + b'0' * 64)
+mtxt(41, 'hub_say', {'session': s1, 'room': 'general', 'text': 'my logo: [logo](file:///%s)' % outpic.replace(os.sep, '/')})
+said = [m['text'] for m in json.loads(http('/api/chat?room=%d' % gid_)[1])['messages'] if m['text'].startswith('my logo')][-1]
+upl = re.search(r'\((.+)\)', said).group(1)
+check('a picture an agent links from outside the shown folders is copied into the uploads, and the link points there',
+      'uploads' in upl and 'brain' not in upl and http('/file?path=' + urllib.parse.quote(upl))[0] == 200, said)
 mtxt(25, 'hub_join', {'name': 'gemini-modeled', 'model': 'gemini-3-pro'})
 ag_ = {x['handle']: x for x in json.loads(http('/api/chat')[1])['agents']}
 check('MCP: joining can say which model it runs on', ag_.get('gemini-modeled', {}).get('model') == 'gemini-3-pro',
