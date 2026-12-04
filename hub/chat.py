@@ -76,6 +76,11 @@ class Chat:
                         (time.time(),))
         if not self.db.execute("SELECT 1 FROM rooms WHERE name='general'").fetchone():
             self.new_room('user', 'general', 'Everything that concerns every session.', [])
+        self.outside = []                     # (the last post's mentions of agents not in that room: not pinged)
+        gid = self.room('general')['id']      # (every agent is in #general - mentions reach only members - except
+        for (a,) in self.db.execute("SELECT agent FROM agents WHERE kind!='user' AND agent NOT IN "   # the removed)
+                                    "(SELECT agent FROM kicked WHERE room=?)", (gid,)).fetchall():
+            self.join(gid, a, caught_up=True)
         self.db.commit()
         try:                                  # hub/data/config.json: the user's choices
             cfg = json.load(open(os.path.join(data, 'config.json')))
@@ -111,6 +116,11 @@ class Chat:
             self.hub.seen(agent, label)
         else:
             self.db.commit()
+        if new:
+            g = self.room('general')
+            if g and not self.is_kicked(g['id'], agent):
+                self.join(g['id'], agent, caught_up=True)
+                self.db.commit()
         if new and getattr(self.hub, 'orch', None):
             self.hub.orch.new_agent(agent)
         return agent
@@ -660,7 +670,7 @@ class Chat:
             self.db.execute('UPDATE members SET last_read=? WHERE room=? AND agent=?', (mid, room_id, author))
         rkind = self.db.execute('SELECT kind FROM rooms WHERE id=?', (room_id,)).fetchone()[0]
         members = [a for (a,) in self.db.execute('SELECT agent FROM members WHERE room=?', (room_id,))]
-        pinged, unknown, targets = [], [], {}
+        pinged, unknown, targets, outside = [], [], {}, []
         if rkind == 'dm' and author != 'system':
             for a in members:
                 if a not in (author, 'user'):
@@ -677,14 +687,16 @@ class Chat:
                 a = self.resolve(h)
             if a is None:
                 unknown.append(h)
-            elif a != author:
-                if self.is_kicked(room_id, a):
-                    if author != 'user':
-                        continue
-                    self.unkick(room_id, a)
+            elif a != author:                                # (only who is in the room or conversation is pinged:
+                vacant = a == BOSS and rkind != 'dm'         #  invite the others first. A vacant orchestrator role
+                if (a not in members and not vacant) or self.is_kicked(room_id, a):   # sits in every room)
+                    if self.handle(a) not in outside:
+                        outside.append(self.handle(a))
+                    continue
                 targets[a] = 'mention' if targets.get(a) != 'dm' else 'dm'
-                self.join(room_id, a)
-        if author == 'user' and rkind != 'dm' and not targets and not self.is_kicked(room_id, self.boss()):
+        self.outside = outside
+        if (author == 'user' and rkind != 'dm' and not targets and not outside
+                and not self.is_kicked(room_id, self.boss())):
             targets[self.boss()] = 'default'
         for a, why in targets.items():
             self.ping(a, mid, why)
@@ -775,7 +787,7 @@ class Chat:
             if self.is_kicked(r['id'], me):
                 return await reply({'error': 'the user removed you from #%s' % r['name']})
             mid, pinged, unknown = self.post(me, r['id'], msg.get('text') or '')
-            await reply({'ok': True, 'id': mid, 'pinged': pinged, 'unknown': unknown,
+            await reply({'ok': True, 'id': mid, 'pinged': pinged, 'unknown': unknown, 'outside': self.outside,
                          'maybe': {u: self.suggest(u) for u in unknown if self.suggest(u)}})
         elif op == 'chat.invite':
             r = need_room()
@@ -925,7 +937,7 @@ class Chat:
             if not str(b.get('text') or '').strip():
                 return web.json_response({'ok': False})
             mid, pinged, unknown = self.post('user', int(b['room']), b['text'])
-            return web.json_response({'ok': True, 'id': mid, 'pinged': pinged, 'unknown': unknown})
+            return web.json_response({'ok': True, 'id': mid, 'pinged': pinged, 'unknown': unknown, 'outside': self.outside})
 
         async def new(req):
             if not guard(req):

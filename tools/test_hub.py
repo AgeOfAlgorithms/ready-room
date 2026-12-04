@@ -465,10 +465,14 @@ check('... its unread pings from that room are dropped', 'removal drops' not in 
 check('... it cannot post there', 'removed you' in hub(B, 'say', 'late-room', 'let me back in'))
 check('... or join again', 'removed you' in hub(B, 'join', 'late-room'))
 out = hub(A, 'say', 'late-room', '@bbbbbbbb are you there?')
-check('... and another agent\'s mention does not bring it back', 'bbbbbbbb' not in out.split('pinged')[-1] and
-      'come back' not in hub(B, 'inbox'), out)
-http('/api/chat/send', {'room': lr, 'text': '@bbbbbbbb come back'}, {'X-Hub': '1'})
-check('the user\'s mention brings it back', 'come back' in hub(B, 'inbox'))
+check('... and another agent\'s mention does not bring it back', 'pinged bbbbbbbb' not in out and 'not in this room' in out
+      and 'are you there' not in hub(B, 'inbox'), out)
+st, body = http('/api/chat/send', {'room': lr, 'text': '@bbbbbbbb come back'}, {'X-Hub': '1'})
+check('... nor the user\'s: a mention reaches only who is in the room, and says who was left out',
+      json.loads(body).get('outside') and 'come back' not in hub(B, 'inbox'), body)
+http('/api/chat/invite', {'room': lr, 'invite': ['bbbbbbbb']}, {'X-Hub': '1'})
+http('/api/chat/send', {'room': lr, 'text': '@bbbbbbbb come back, really'}, {'X-Hub': '1'})
+check('the user\'s invitation brings it back', 'come back, really' in hub(B, 'inbox'))
 
 # questions for the user: asked in #asks, answered in the window
 out = hub(A, 'ask', 'Push now or wait for the tests?', '--options', 'push now|wait', '--wait', '0')
@@ -495,8 +499,19 @@ check('a question is answered once', not json.loads(body)['ok'], body)
 code, out = hook(A, 'start')
 check('the hooks tell sessions to ask in Ready Room', 'hub.py ask' in out, out[-300:])
 
+# a mention reaches only the room's members, in rooms and in direct messages; #general has every agent
+dmx = json.loads(http('/api/chat/quick', {'id': next(x['id'] for x in json.loads(http('/api/chat')[1])['agents']
+                                                   if x['handle'] == 'gemini-convo'), 'text': 'hi'}, {'X-Hub': '1'})[1])['room']
+st, body = http('/api/chat/send', {'room': dmx, 'text': '@bbbbbbbb are you seeing this?'}, {'X-Hub': '1'})
+check('a mention of an agent outside a direct message does not ping it', json.loads(body)['outside'] == ['bbbbbbbb']
+      and 'are you seeing this' not in hub(B, 'inbox'), body)
+gm = next(r for r in json.loads(http('/api/chat')[1])['rooms'] if r['name'] == 'general')['members']
+check('every agent is in #general', all(x['handle'] in gm for x in json.loads(http('/api/chat')[1])['agents']
+      if x['kind'] not in ('user', 'boss')), gm)
+
 # what became of the user's message: delivered, seen, working, replied
 lr2 = next(r['id'] for r in json.loads(http('/api/chat')[1])['rooms'] if r['name'] == 'late-room')
+http('/api/chat/invite', {'room': lr2, 'invite': ['bbbbbbbb', 'gemini-highlight-shorts']}, {'X-Hub': '1'})
 http('/api/chat/send', {'room': lr2, 'text': '@bbbbbbbb status check'}, {'X-Hub': '1'})
 stt = {x['name']: x['state'] for x in json.loads(http('/api/chat?room=%d' % lr2)[1])['status']}
 check('a message the agent has not picked up shows as delivered', 'delivered' in stt.values(), stt)

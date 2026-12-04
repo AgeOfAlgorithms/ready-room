@@ -142,6 +142,9 @@ def sent(r):
         extra += '; nobody answers to ' + ', '.join('@' + u for u in r['unknown']) + ' (python tools/hub.py who)'
         for u, who in (r.get('maybe') or {}).items():
             extra += '; sessions that work on %s: %s' % (u, ', '.join('@' + w for w in who))
+    if r.get('outside'):
+        extra += ('; not pinged (not in this room): ' + ', '.join('@' + u for u in r['outside']) +
+                  ' - invite them first (python tools/hub.py invite <room> <name>)')
     print('hub: posted' + extra)
 
 

@@ -88,6 +88,9 @@ TOOLS = [
     ('hub_new_room', 'Open a room for a topic and invite agents by name.',
      S({'name': STR, 'topic': STR, 'invite': {'type': 'array', 'items': STR}}, ['name'])),
     ('hub_search', 'Find earlier chat messages by words. ' + NOTE, S({'q': STR}, ['q'])),
+    ('hub_invite', 'Add agents to a room (only members are pinged by an @mention). They are not pinged by the '
+                   'invitation itself: @mention them afterwards.',
+     S({'room': STR, 'names': {'type': 'array', 'items': STR}}, ['room', 'names'])),
     ('hub_changed', 'Tell the sessions that use something you changed. `what` is a file or folder path, an area (a '
                     'project folder) or a name; the hub knows from what every session reads and writes who uses it, '
                     'puts them in a room and pings them.', S({'what': STR, 'text': STR}, ['what', 'text'])),
@@ -177,7 +180,9 @@ def _run(name, a):
         r = call({'op': 'chat.say', 'room': a['room'], 'text': a['text']} if name == 'hub_say' else
                  {'op': 'chat.dm', 'to': a['to'], 'text': a['text']})
         return 'posted' + ('; pinged ' + ', '.join(r['pinged']) if r.get('pinged') else '') + (
-            '; nobody answers to ' + ', '.join(r['unknown']) if r.get('unknown') else '')
+            '; nobody answers to ' + ', '.join(r['unknown']) if r.get('unknown') else '') + (
+            '; not pinged (not in this room): ' + ', '.join(r['outside']) + ' - invite them first (hub_invite)'
+            if r.get('outside') else '')
     if name == 'hub_inbox':
         items = call({'op': 'chat.inbox', 'peek': bool(a.get('peek'))})['items']
         return '\n'.join('(%s) %s' % (i['why'], line(i, i['room'])) for i in items) or 'no unread pings'
@@ -240,6 +245,10 @@ def _run(name, a):
                 '%b %d %H:%M', time.localtime(r['item']['next'])))
         call({'op': 'sched.act', 'id': int(a.get('id') or 0), 'act': act})
         return 'schedule #%s: %s' % (a.get('id'), act)
+    if name == 'hub_invite':
+        r = call({'op': 'chat.invite', 'room': a['room'], 'invite': [str(x).lstrip('@') for x in a.get('names') or []]})
+        return 'invited %s%s' % (', '.join(r['invited']) or 'nobody new', ('; nobody answers to ' + ', '.join(
+            r['unknown'])) if r.get('unknown') else '')
     if name == 'hub_search':
         return '\n'.join(line(m) for m in call({'op': 'chat.search', 'q': a['q']})['messages']) or 'nothing found'
     raise RuntimeError('unknown tool ' + name)

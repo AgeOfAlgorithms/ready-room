@@ -377,6 +377,7 @@
   .pop div.on { background: var(--acc); color: var(--on-acc); }
   .pop .nt { color: var(--dim); overflow: hidden; text-overflow: ellipsis; font-size: calc(12px * var(--fs, 1)); align-self: center; }
   .pop div.on .nt { color: #dfe9ff; }
+  .pop div.outside:not(.on) > span:first-child { opacity: .6; }
   .hint { color: var(--dim); font-size: calc(11px * var(--fs, 1)); padding: 0 14px 8px; }
   dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px;
            width: min(460px, 92vw); }
@@ -538,7 +539,7 @@
   <div style="font-weight:650;font-size:calc(15px * var(--fs, 1))" id="rn-title"></div>
   <div style="display:flex;gap:14px;align-items:center;margin-top:12px"><span id="rn-pic"></span>
     <div><div class="dim" style="font-size:calc(12px * var(--fs, 1))" id="rn-pic-note"></div>
-      <div style="margin-top:6px"><button id="rn-pic-ask">Ask it to draw one</button> <button id="rn-pic-reset">Use the generated one</button></div></div></div>
+      <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px 8px"><button id="rn-pic-ask">Ask it to draw one</button><button id="rn-pic-reset">Use a default one</button></div></div></div>
   <label id="rn-own-label">Official session name</label>
   <div class="official"><span id="rn-own"></span><span class="tag" id="rn-kind"></span></div>
   <div class="dim" style="font-size:calc(11px * var(--fs, 1));margin-top:4px" id="rn-own-hint"></div>
@@ -1520,15 +1521,18 @@ function atWord() {
 function showPop() {
   const w = atWord();
   if (w === null) { pop.hidden = true; return; }
-  const all = [{handle: 'everyone', note: 'ping the whole room', kind: 'all'}].concat(chat.agents.filter(a => a.kind !== 'user'));
-  const q = w.toLowerCase();
-  picks = all.filter(a => a.handle.toLowerCase().startsWith(q)).concat(
-    all.filter(a => !a.handle.toLowerCase().startsWith(q) && (a.handle + ' ' + a.note).toLowerCase().includes(q))).slice(0, 12);
+  const room = chat.rooms.find(r => r.id === chat.room), inRoom = new Set((room && room.members) || []);
+  const agents = chat.agents.filter(a => a.kind !== 'user');
+  const q = w.toLowerCase(), match = list => list.filter(a => a.handle.toLowerCase().startsWith(q)).concat(
+    list.filter(a => !a.handle.toLowerCase().startsWith(q) && (a.handle + ' ' + a.note).toLowerCase().includes(q)));
+  // (the room's own agents first - only they are pinged by a mention - then the others, marked)
+  picks = match([{handle: 'everyone', note: 'ping the whole room', kind: 'all'}].concat(agents.filter(a => inRoom.has(a.handle))))
+    .concat(match(agents.filter(a => !inRoom.has(a.handle))).map(a => Object.assign({}, a, {outside: true}))).slice(0, 40);
   if (!picks.length) { pop.hidden = true; return; }
   pick = Math.min(pick, picks.length - 1);
   pop.replaceChildren(...picks.map((a, i) => {
-    const state = a.kind === 'all' ? '' : a.listening ? 'listening' : a.open ? 'open' : 'closed';
-    const d = h('div', {class: i === pick ? 'on' : ''}, h('span', {}, '@' + a.handle),
+    const state = a.kind === 'all' ? '' : a.outside ? 'not in this room: invite first' : a.listening ? 'listening' : a.open ? 'open' : 'closed';
+    const d = h('div', {class: (i === pick ? 'on' : '') + (a.outside ? ' outside' : '')}, h('span', {}, '@' + a.handle),
       h('span', {class: 'nt'}, [state, a.note].filter(Boolean).join(' · ')));
     d.onmousedown = e => { e.preventDefault(); choose(i); };
     return d;
@@ -1549,8 +1553,10 @@ async function send() {
   try {
     const r = await (await fetch('/api/chat/send', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Hub': '1'},
                                                     body: JSON.stringify({room: chat.room, text})})).json();
-    $('hint').textContent = r.unknown && r.unknown.length ? 'Nobody answers to ' + r.unknown.map(u => '@' + u).join(', ') + '.' :
-      r.pinged && r.pinged.length ? 'Pinged ' + r.pinged.join(', ') + '.' : 'Sent. Nobody was pinged (use @name or @everyone to wake an agent).';
+    const out = r.outside && r.outside.length ? ' Not in this room, so not pinged: ' + r.outside.map(u => '@' + u).join(', ')
+      + ' (use + Invite to bring them in).' : '';
+    $('hint').textContent = (r.unknown && r.unknown.length ? 'Nobody answers to ' + r.unknown.map(u => '@' + u).join(', ') + '.' :
+      r.pinged && r.pinged.length ? 'Pinged ' + r.pinged.join(', ') + '.' : out ? 'Sent.' : 'Sent. Nobody was pinged (use @name or @everyone to wake an agent).') + out;
   } catch (e) { $('hint').textContent = 'Not sent: the hub does not answer.'; box.value = text; }
   pollChat();
 }
