@@ -142,9 +142,9 @@ def main():
                 'plain shapes and gradients only, no text) that shows what it is and does. Write it to a file in your '
                 'scratchpad and run `python tools/hub.py avatar <file.svg>` (`python tools/hub.py avatar --help` has '
                 'the rules). Keep it small; do not spend long on it.')
-        if armed(os.getcwd()):                                 # (the rewake hook arms it as this turn ends)
-            st['listening'] = True
-        if not st['listening'] and st.get('auto_listen', True):
+        if not st['listening'] and st.get('auto_listen', True):   # (an armed folder's rewake hook connects within
+                                                               #  the wait below; a session started before its folder
+                                                               #  got that hook may not have it, and is still asked)
             time.sleep(2.5)                                    # (a listener just started, or reconnecting after the
             again = turn.ask({'op': 'chat.state', 'agent': agent, 'label': label}, timeout=1.0)   # hub restarted)
             if again and again.get('listening'):
