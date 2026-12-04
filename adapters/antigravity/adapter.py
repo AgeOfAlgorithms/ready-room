@@ -6,6 +6,16 @@
                                 (dest: ~/.gemini/config/plugins). Changes nothing else: Antigravity's config.json is
                                 the user's to change (the lines to add are printed)
     adapter.py unplugin <dest>  take that plugin folder out again
+    adapter.py usage            the Gemini plan's quota, from what Roostry's status line in the Antigravity CLI last saw
+    adapter.py statusline       that status line command (the Antigravity CLI runs it with its state on stdin)
+    adapter.py statusline-install | statusline-remove   put it into / take it out of ~/.gemini/antigravity-cli/
+                                settings.json (only with the user's yes: another app's own settings; never over a
+                                status line the user set)
+
+usage: the Antigravity CLI hands its status line a `quota` object keyed by bucket ({remaining_fraction | remaining_amount,
+reset_time, reset_in_seconds, disabled}) - https://antigravity.google/docs/cli/statusline. The status line keeps the
+buckets (nothing else: the feed also has the account's email) in Roostry's data folder. The quota is the account's, so
+it is the same for the Antigravity app, but only a CLI session reports it.
 
 How to start the bridge. `agentapi` only works in a process Antigravity started (it needs the connection Antigravity
 puts in that process's environment; this adapter never looks for it anywhere else). Two ways:
@@ -25,6 +35,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRY = os.environ.get('ROOSTRY_ADAPTER_DRY') == '1'
@@ -89,6 +100,95 @@ def listen(harness, can):
     return feed.wait() or 1                                 # (the feed ended: let whoever started us start us again)
 
 
+STATE = os.path.join(os.environ.get('LOCALAPPDATA') or os.environ.get('XDG_DATA_HOME') or
+                     os.path.join(os.path.expanduser('~'), '.local', 'share'),
+                     'Roostry' if os.name == 'nt' else 'roostry', 'usage', 'antigravity.json')
+CLI_SETTINGS = os.path.join(os.path.expanduser('~'), '.gemini', 'antigravity-cli', 'settings.json')
+LINE_MARK = 'adapter.py" statusline'
+
+
+def statusline():
+    try:
+        d = json.loads(sys.stdin.read() or '{}')
+    except ValueError:
+        d = {}
+    q = d.get('quota') if isinstance(d.get('quota'), dict) else {}
+    keep = {}
+    for bucket, b in q.items():
+        if isinstance(b, dict):
+            keep[word(bucket, 'quota')] = {k: b.get(k) for k in ('remaining_fraction', 'remaining_amount', 'reset_time',
+                                                                 'reset_in_seconds', 'disabled') if k in b}
+    shown = []
+    if keep:
+        try:
+            os.makedirs(os.path.dirname(STATE), exist_ok=True)
+            json.dump({'quota': keep, 'as_of': time.time(), 'plan_tier': word(d.get('plan_tier'), '')},
+                      open(STATE + '.tmp', 'w', encoding='utf-8'))
+            os.replace(STATE + '.tmp', STATE)
+        except OSError:
+            pass
+        for bucket, b in keep.items():
+            if b.get('remaining_fraction') is not None:
+                shown.append('%s %d%%' % (bucket, round((1 - b['remaining_fraction']) * 100)))
+    return ' · '.join(shown)
+
+
+def usage():
+    try:
+        st = json.load(open(STATE, encoding='utf-8'))
+    except (OSError, ValueError):
+        return {'ok': False, 'error': 'not set up: the quota comes from the Antigravity CLI\'s status line '
+                '(adapter.py statusline-install, with the user\'s yes), then from a CLI session\'s next reply'}
+    plans = []
+    for bucket, b in (st.get('quota') or {}).items():
+        if b.get('disabled'):
+            continue
+        reset = None
+        if b.get('reset_in_seconds') is not None:
+            reset = st.get('as_of', time.time()) + float(b['reset_in_seconds'])
+        if b.get('remaining_fraction') is not None:
+            plans.append({'name': bucket, 'used_pct': (1 - float(b['remaining_fraction'])) * 100, 'resets_at': reset})
+    if not plans:
+        return {'ok': False, 'error': 'the Antigravity CLI reported no quota buckets', 'as_of': st.get('as_of')}
+    return {'ok': True, 'plans': plans, 'as_of': st.get('as_of'),
+            'source': "the Antigravity CLI's status line (quota), at a CLI session's last reply"}
+
+
+def cli_settings():
+    try:
+        return json.load(open(CLI_SETTINGS, encoding='utf-8')) if os.path.exists(CLI_SETTINGS) else {}
+    except ValueError:
+        return None
+
+
+def statusline_install():
+    cur = cli_settings()
+    if cur is None:
+        return {'ok': False, 'error': CLI_SETTINGS + ' is not valid JSON'}
+    exe = os.environ.get('ROOSTRY_EXE')
+    me = os.path.join(HERE, 'adapter.py').replace(os.sep, '/')
+    line = {'type': 'command', 'command': ('"%s" run "%s" statusline' % (exe.replace(os.sep, '/'), me)) if exe
+            else 'python "%s" statusline' % me}
+    sl = cur.get('statusLine')
+    if sl and LINE_MARK not in (sl.get('command') or ''):
+        return {'ok': False, 'error': 'the Antigravity CLI already has a status line of the user\'s; left as it is'}
+    if sl == line:
+        return {'ok': True, 'changed': False}
+    cur['statusLine'] = line
+    os.makedirs(os.path.dirname(CLI_SETTINGS), exist_ok=True)
+    json.dump(cur, open(CLI_SETTINGS, 'w', encoding='utf-8'), indent=2)
+    return {'ok': True, 'changed': True}
+
+
+def statusline_remove():
+    cur = cli_settings()
+    if not cur or LINE_MARK not in ((cur.get('statusLine') or {}).get('command') or ''):
+        return {'ok': True, 'changed': False}
+    cur.pop('statusLine')
+    json.dump(cur, open(CLI_SETTINGS, 'w', encoding='utf-8'), indent=2)
+    return {'ok': True, 'changed': True}
+
+
 def plugin(dest):
     """the plugin folder that hosts the bridge as a sidecar (the sidecar's command points back at this file)"""
     root = os.path.join(dest, PLUGIN)
@@ -126,6 +226,14 @@ def unplugin(dest):
 
 if __name__ == '__main__':
     a = sys.argv[1:]
+    if a[:1] == ['statusline']:
+        sys.stdout.reconfigure(encoding='utf-8')
+        print(statusline())
+        sys.exit(0)
+    if a[:1] in (['usage'], ['statusline-install'], ['statusline-remove']):
+        res = {'usage': usage, 'statusline-install': statusline_install, 'statusline-remove': statusline_remove}[a[0]]()
+        print(json.dumps(res))
+        sys.exit(0)
     if a[:1] == ['listen']:
         spec = json.load(open(os.path.join(HERE, 'adapter.json'), encoding='utf-8'))
         sys.exit(listen(spec['harness'], spec.get('can') or []))

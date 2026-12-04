@@ -15,5 +15,10 @@
   ],
   "test_session": "ses_test4adapter01",
   "seen": "nothing: OpenCode is not installed on the PC this was written on; only tools/test_adapter.py (dry).",
-  "docs": "clientInfo name 'opencode': packages/server/src/routes.ts; POST /api/session/{sessionID}/prompt: packages/protocol/openapi.json and https://opencode.ai/docs/server/ (github.com/sst/opencode). Port 4096 is an assumption (OpenCode's web client default)."
+  "docs": "clientInfo name 'opencode': packages/server/src/routes.ts; POST /api/session/{sessionID}/prompt: packages/protocol/openapi.json and https://opencode.ai/docs/server/ (github.com/sst/opencode). Port 4096 is an assumption (OpenCode's web client default).",
+  "usage": [
+    "{python}",
+    "{dir}/adapter.py",
+    "usage"
+  ]
 }

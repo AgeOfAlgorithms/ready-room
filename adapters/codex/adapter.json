@@ -18,5 +18,10 @@
     "wake"
   ],
   "seen": "nothing: Codex is not installed on the PC this was written on; only tools/test_adapter.py (dry).",
-  "docs": "clientInfo name 'codex-mcp-client': codex-rs/codex-mcp/src/rmcp_client.rs; codex exec resume: codex-rs/exec/src/cli.rs and https://learn.chatgpt.com/docs/non-interactive-mode; codex://threads/<id>: https://learn.chatgpt.com/docs/reference/commands.md (desktop app only) (github.com/openai/codex)"
+  "docs": "clientInfo name 'codex-mcp-client': codex-rs/codex-mcp/src/rmcp_client.rs; codex exec resume: codex-rs/exec/src/cli.rs and https://learn.chatgpt.com/docs/non-interactive-mode; codex://threads/<id>: https://learn.chatgpt.com/docs/reference/commands.md (desktop app only) (github.com/openai/codex)",
+  "usage": [
+    "{python}",
+    "{dir}/adapter.py",
+    "usage"
+  ]
 }

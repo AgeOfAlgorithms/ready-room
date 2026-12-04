@@ -3,6 +3,11 @@ documentation and source only: Codex is not installed on the PC it was written o
 working.
 
     adapter.py wake      one wake request on stdin -> one answer line
+    adapter.py usage     the plan's limits from Codex's own session files (no credentials read)
+
+usage: Codex writes each session to ~/.codex/sessions/.../rollout-*.jsonl; its token_count events carry rate_limits
+{primary, secondary: {used_percent, window_minutes, resets_at}} (codex-rs/protocol/src/protocol.rs, kept in the files
+by codex-rs/rollout/src/policy.rs). The newest such event is as fresh as the last turn of any session.
 
 With the user's yes for Codex (config.json "wake_unattended": ["codex-mcp-client"], passed in as
 ROOSTRY_UNATTENDED=1): `codex exec resume <session id> -` with the message on stdin ("Prompt to send after resuming
@@ -11,6 +16,7 @@ comes at once. The session keeps its own sandbox; approval requests are rejected
 not turn approvals off. Without the yes: the link that opens the thread in the Codex desktop app (codex://threads/<id>,
 nothing filled in), which the notification offers.
 """
+import glob
 import json
 import os
 import re
@@ -47,5 +53,56 @@ def wake(req):
     return {'ok': True, 'mode': 'open', 'open': 'codex://threads/' + sid}
 
 
+def window_name(minutes):
+    if not minutes:
+        return 'limit'
+    if minutes % 10080 == 0:
+        return 'weekly limit' if minutes == 10080 else '%d-week limit' % (minutes // 10080)
+    if minutes % 1440 == 0:
+        return '%d-day limit' % (minutes // 1440)
+    if minutes % 60 == 0:
+        return '%d-hour limit' % (minutes // 60)
+    return '%d-minute limit' % minutes
+
+
+def usage():
+    home = os.environ.get('CODEX_HOME') or os.path.join(os.path.expanduser('~'), '.codex')
+    files = sorted(glob.glob(os.path.join(home, 'sessions', '**', 'rollout-*.jsonl'), recursive=True),
+                   key=os.path.getmtime, reverse=True)
+    if not files:
+        return {'ok': False, 'error': 'no Codex session files on this PC (%s)' % os.path.join(home, 'sessions')}
+    for f in files[:20]:                                       # (the newest session that reported its limits)
+        last = None
+        try:
+            for line in open(f, encoding='utf-8', errors='replace'):
+                if '"rate_limits"' not in line:
+                    continue
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                rl = (ev.get('payload') or {}).get('rate_limits')
+                if isinstance(rl, dict):
+                    last = (ev.get('timestamp'), rl)
+        except OSError:
+            continue
+        if last:
+            ts, rl = last
+            plans = []
+            for key in ('primary', 'secondary'):
+                w = rl.get(key)
+                if isinstance(w, dict) and w.get('used_percent') is not None:
+                    plans.append({'name': window_name(w.get('window_minutes')), 'used_pct': w['used_percent'],
+                                  'resets_at': w.get('resets_at')})
+            if plans:
+                as_of = os.path.getmtime(f)
+                return {'ok': True, 'plans': plans, 'as_of': as_of,
+                        'source': "Codex's session files (rate_limits), at a session's last turn"}
+    return {'ok': False, 'error': 'the Codex session files carry no plan limits yet'}
+
+
 if __name__ == '__main__':
-    print(json.dumps(wake(json.loads(sys.stdin.read() or '{}'))))
+    if sys.argv[1:2] == ['usage']:
+        print(json.dumps(usage()))
+    else:
+        print(json.dumps(wake(json.loads(sys.stdin.read() or '{}'))))

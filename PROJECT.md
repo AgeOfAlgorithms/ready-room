@@ -189,6 +189,22 @@ for any agent using `hub.py`. Adapters (agreed with gemini-wake-research and Ami
   Stop hook still asks a session whose rewake listener did not connect (one started before its folder got the hook
   may not have it until it restarts or opens `/hooks`). A session that still has an old background listener is woken once, through the hook.
 
+Adapters are one folder each since 2026-12-04 (the user: "as modular as possible"): `adapters/<name>/adapter.json`
+plus code, found by `hub/adapters.py`; contract `adapters/ADAPTERS.md`, template `adapters/_template/`, test
+`tools/test_adapter.py adapters/<name>` (throwaway hub, dry). Claude Code's rewake hook and status line come from its
+adapter's install / remove. Unattended wakes (a manifest's `unattended`) only for harnesses in config.json
+`wake_unattended` (the user's yes). Built from documentation only, none seen working (not installed here): opencode,
+codex, cursor, claude-desktop. Cline, Continue, Gemini CLI, Windsurf: nothing documented to wake or open them.
+
+## Usage (the user, 2026-12-04: how much of each plan's limit is used, and when it resets)
+
+An adapter's optional `usage` command reports plans `{name, used_pct, resets_at}` with `as_of` and `source`, or "not
+available" and why; `/api/usage` (cached a minute), `hub.py usage`, and Plan limits in the Queue view. Only
+documented local sources, no credentials: Claude Code - the status line's `rate_limits` (Roostry's status line keeps
+them; whether the VS Code panel runs status lines is undocumented and was not seen here); Codex - `rate_limits` in its
+session files; Antigravity - the Antigravity CLI's status line `quota` (installed into that CLI's own settings only with
+the user's yes); OpenCode - its own plan from its local server. Gemini CLI, Cline, Continue, Cursor, Windsurf: none.
+
 ## Verified / not
 
 - `python tools/test_turn.py` (queue) and `python tools/test_hub.py` (chat, hooks, names, folders, graph, notices,
