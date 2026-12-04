@@ -375,9 +375,13 @@ class Chat:
         folders = getattr(self.hub, 'folders', None)
         waker = getattr(self, 'waker', None)
         out, boss = [], None
-        gone = {ag: done for ag, err, done in self.db.execute(     # (its program said the conversation no longer exists,
-            'SELECT agent, error, done FROM wakes WHERE id IN (SELECT MAX(id) FROM wakes GROUP BY agent)')   # and it has
-                if str(err or '').startswith('gone:')}             #  not spoken since: the user can remove it)
+        latest = {ag: (ok, err, done) for ag, ok, err, done in self.db.execute(   # (each agent's latest wake)
+            'SELECT agent, ok, error, done FROM wakes WHERE id IN (SELECT MAX(id) FROM wakes GROUP BY agent)')}
+        gone = {ag: done for ag, (ok, err, done) in latest.items()   # (its program said the conversation no longer
+                if str(err or '').startswith('gone:')}             #  exists, not spoken since: the user can remove it)
+        failed = {ag: (err, done) for ag, (ok, err, done) in latest.items()   # (the latest wake failed for another
+                  if not ok and done and err and not str(err).startswith(('gone:', 'no adapter', 'no connected adapter'))}
+        #  reason, and the agent has not spoken since: its profile says so)
         for agent, own, alias, kind, last, about, model, cwd, harness in self.db.execute(
                 'SELECT agent, handle, alias, kind, last, about, model, cwd, harness FROM agents WHERE last > ? '
                 'ORDER BY last DESC', (now - 14 * 86400,)):
@@ -391,7 +395,8 @@ class Chat:
                  'listening': bool(self.listeners.get(agent)), 'model': model or '', 'working': self.working(agent),
                  'harness': harness or ('claude-code' if kind == 'claude' else ''), 'folder': folder,
                  'wake': waker.can(harness or ('claude-code' if kind == 'claude' else ''))[0] if waker else [], 'folder_model': folders.model_of(folder) if folder else None,
-                 'gone': bool(agent in gone and last < (gone[agent] or 0))}
+                 'gone': bool(agent in gone and last < (gone[agent] or 0)),
+                 'wake_failed': failed[agent][0][:200] if agent in failed and last < failed[agent][1] else ''}
             if agent == holder:
                 boss = a
             else:

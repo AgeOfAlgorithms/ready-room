@@ -587,6 +587,23 @@ for fmt, text in olds.items():
     moved[fmt] = (err, entry_in(fmt, got), '"other"' in got or 'mcp_servers.other' in got, '"old"' not in got)
 check('Connect moves an old "hub" entry to "roostry" (JSON, TOML, OpenCode), keeping the other servers',
       all(v == (None, ('agent1', 'roostry'), True, True) for v in moved.values()), moved)
+import mcp_server  # noqa: E402
+cx = tempfile.mkdtemp()
+day = os.path.join(cx, 'sessions', '2026', '12', '04')
+os.makedirs(day)
+t_a, t_b = '01a2415f-0000-7252-ad51-d1c2cb34e001', '01a2415f-0000-7252-ad51-d1c2cb34e002'
+for tid, nm, ts in ((t_a, 'codex-a', '2026-12-04T14:07:09.586Z'), (t_b, 'codex-b', '2026-12-04T14:07:01.000Z')):
+    open(os.path.join(day, 'rollout-2026-12-04T10-05-36-%s.jsonl' % tid), 'w', encoding='utf-8').write(
+        json.dumps({'type': 'session_meta', 'payload': {'id': tid, 'cwd': cx}}) + '\n' +
+        json.dumps({'type': 'turn_context', 'payload': {'model': 'gpt-6-luna'}}) + '\n' +
+        json.dumps({'timestamp': ts, 'type': 'response_item', 'payload': {
+            'type': 'custom_tool_call', 'input': 'await tools.mcp__roostry__hub_join({name:"%s"})' % nm}}) + '\n')
+os.environ['CODEX_HOME'] = cx
+check('Codex: hub_join finds its thread id and model in the session file (the newest call, or the one with its name)',
+      mcp_server.codex_thread({}, tries=1) == (t_a, 'gpt-6-luna')
+      and mcp_server.codex_thread({'name': 'codex-b'}, tries=1) == (t_b, 'gpt-6-luna'),
+      (mcp_server.codex_thread({}, tries=1), mcp_server.codex_thread({'name': 'codex-b'}, tries=1)))
+del os.environ['CODEX_HOME']
 code, out = hook(A, 'start')
 check('the hooks tell sessions to ask in Roostry', 'hub.py ask' in out, out[-300:])
 
@@ -833,6 +850,8 @@ check('... and its answer is recorded, with the helper that took it', 'answered'
       and w.get('mode') == 'wake_closed' and str(w.get('via') or '').startswith('helper pid'), (out, w))
 subprocess.run([PY, HUBCLI, 'who'], env=dict(BASE, HUB_AGENT='gonebot', HUB_HARNESS='testharness'), capture_output=True,
                timeout=30)
+subprocess.run([PY, HUBCLI, 'who'], env=dict(BASE, HUB_AGENT='failbot', HUB_HARNESS='testharness'), capture_output=True,
+               timeout=30)
 time.sleep(16)
 got2 = {}
 th4 = threading.Thread(target=lambda: got2.setdefault('line', feed.stdout.readline()), daemon=True)
@@ -844,13 +863,28 @@ subprocess.run([PY, HUBCLI, 'wake-ack', str(req2.get('wake_id', 0)), 'fail', 'go
                 'gone: Antigravity has no conversation x (not found)'], env=penv, capture_output=True, timeout=30)
 time.sleep(1)
 gb = next((a for a in json.loads(http('/api/chat')[1])['agents'] if a['handle'] == 'gonebot'), {})
-check('a helper that finds the conversation gone: the agent is marked gone, for the user to remove', gb.get('gone') is True, gb)
+check('a helper that finds the conversation gone: the agent is marked gone, for the user to remove', gb.get('gone') is True
+      and not gb.get('wake_failed'), gb)
+got3 = {}
+th5 = threading.Thread(target=lambda: got3.setdefault('line', feed.stdout.readline()), daemon=True)
+th5.start()
+hub(A, 'dm', 'failbot', 'hello?')
+th5.join(15)
+req3 = json.loads(got3.get('line') or '{}')
+subprocess.run([PY, HUBCLI, 'wake-ack', str(req3.get('wake_id', 0)), 'fail', 'failed',
+                'not a session id it can resume'], env=penv, capture_output=True, timeout=30)
+time.sleep(1)
+fb = next((a for a in json.loads(http('/api/chat')[1])['agents'] if a['handle'] == 'failbot'), {})
+check('a wake that failed: the agent shows why, until it speaks again', fb.get('wake_failed') == 'not a session id it '
+      'can resume' and not fb.get('gone'), fb)
 feed.kill()
 hub(A, 'dm', 'lonebot', 'anyone?')
 time.sleep(6)
 w = wakes()[0]
 check('a harness without an adapter falls back (the notification)', w['name'] == 'lonebot' and w['ok'] == 0
       and 'no adapter' in (w['error'] or ''), w)
+lb = next((a for a in json.loads(http('/api/chat')[1])['agents'] if a['handle'] == 'lonebot'), {})
+check('... and its profile does not call that a failed wake (it says notification only)', not lb.get('wake_failed'), lb)
 lis3 = subprocess.Popen([PY, HUBCLI, 'listen', '--minutes', '1'], env=dict(BASE, CLAUDE_CODE_SESSION_ID='mmmmmmmm-test'),
                         stdout=subprocess.PIPE, text=True)
 time.sleep(2)

@@ -88,10 +88,12 @@ answered within seconds. If the helper says `agentapi NOT FOUND`, it wasn't star
 
 ## Codex (experimental)
 
-1. Install the Codex CLI, so `codex` runs in a terminal.
-2. **Connect > 2**: Connect Codex.
-3. **Connect > 4**: switch on "Wake with nobody watching" for Codex. A ping then resumes a closed conversation in the
-   background (`codex exec resume`), in its own sandbox, with approval requests refused.
+1. Have the Codex app or the Codex CLI. Roostry uses `codex` from your PATH, or else the copy the Codex app keeps.
+2. **Connect > 2**: Connect Codex, then restart Codex.
+3. In a Codex conversation, ask it to join Roostry. Roostry finds that conversation's own id and model by itself.
+4. **Connect > 4**: switch on "Wake with nobody watching" for Codex. A ping then resumes the conversation in the
+   background (`codex exec resume`), in its own sandbox, with approval requests refused. A conversation that is in the
+   middle of a turn is left alone; the message waits in its inbox.
 
 With the switch off, the notification's button opens the thread in the Codex app.
 

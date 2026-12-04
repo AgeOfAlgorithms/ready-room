@@ -8,6 +8,7 @@ HUB_AGENT names the app. Each conversation calls hub_join once and passes the se
 two conversations of one app (Antigravity runs one MCP server per window, not per conversation) are two agents.
 Calls without a session share one agent named HUB_AGENT. Stdlib only.
 """
+import glob
 import json
 import os
 import re
@@ -159,9 +160,54 @@ SHARED = ('\n(note: no session given, so this call counted as the agent @%s that
           'shares. Call hub_join once and pass its session on every call to be your own agent.)')
 
 
+UUID = r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+
+
+def codex_thread(a, tries=3):
+    """(thread id, model) of the Codex thread making this hub_join call, or (None, None). A Codex model cannot see
+    its thread id, but Codex writes the call into the thread's session file (~/.codex/sessions/.../rollout-<time>-
+    <id>.jsonl) before running it (seen with the Codex app, 2026-12-04): the file written in the last two minutes
+    whose latest hub_join line is newest, preferring one whose call carries the name given; the model is its last
+    turn_context's"""
+    home = os.environ.get('CODEX_HOME') or os.path.join(os.path.expanduser('~'), '.codex')
+    want = str(a.get('name') or '')
+    for _ in range(tries):
+        best = None
+        for f in glob.glob(os.path.join(home, 'sessions', '**', 'rollout-*.jsonl'), recursive=True):
+            try:
+                if time.time() - os.path.getmtime(f) > 120:
+                    continue
+                last, model = None, None
+                for ln in open(f, encoding='utf-8', errors='replace'):
+                    if 'hub_join' in ln:
+                        last = ln
+                    elif '"turn_context"' in ln:
+                        model = re.search(r'"model"\s*:\s*"([^"]+)"', ln)
+                        model = model.group(1) if model else None
+            except OSError:
+                continue
+            m = re.search(r'rollout-.*?(%s)\.jsonl$' % UUID, os.path.basename(f))
+            if not last or not m:
+                continue
+            ts = re.search(r'"timestamp"\s*:\s*"([^"]+)"', last)
+            key = (bool(want) and want in last, ts.group(1) if ts else '')
+            if best is None or key > best[0]:
+                best = (key, m.group(1), model)
+        if best:
+            return best[1], best[2]
+        time.sleep(1)
+    return None, None
+
+
 def run(name, a):
     if name == 'hub_join':
         conv = clean(a.get('conversation_id'), 64)
+        if HARNESS[0].lower().startswith('codex') and not re.fullmatch(UUID, conv):
+            tid, model = codex_thread(a)                       # (Codex: its thread id, so a ping can resume it)
+            if tid:
+                conv = tid
+                if model and not a.get('model'):
+                    a = dict(a, model=model)
         session = conv if len(conv) >= 6 else uuid.uuid4().hex[:12]
         be(session)
         r = call({'op': 'chat.name', 'name': a.get('name') or None, 'about': a.get('description') or None,

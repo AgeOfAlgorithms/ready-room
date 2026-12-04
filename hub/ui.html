@@ -1861,23 +1861,26 @@ const FAMILIES = [[/claude|opus|sonnet|haiku|fable/i, 'claude'], [/gemini|gemma/
   [/gpt|chatgpt|codex|(^|[^a-z])o[1-9](-|$)/i, 'gpt'], [/qwen|qwq/i, 'qwen'], [/llama/i, 'llama'],
   [/mistral|mixtral|codestral|devstral|magistral/i, 'mistral'], [/deepseek/i, 'deepseek'], [/grok/i, 'grok'],
   [/kimi|moonshot/i, 'kimi'], [/glm|zhipu/i, 'glm'], [/phi-?\d/i, 'phi'], [/nemotron/i, 'nemotron']];
+// (programs that run one family only: their agents get its tag even when they report no model)
+const ONE_FAMILY = {'claude-code': 'claude', 'codex-mcp-client': 'gpt', 'Codex': 'gpt', 'claude-ai': 'claude'};
 function family(a) {
   const m = (a.model || a.folder_model || '').trim();
-  if (!m) return '';
+  if (!m) return ONE_FAMILY[a.harness] || (/^local-agent-mode-/.test(a.harness || '') ? 'claude' : '');
   const f = FAMILIES.find(([re]) => re.test(m));
   if (f) return f[1];
   const own = {'antigravity-client': 'gemini', 'claude-code': 'claude', 'codex-mcp-client': 'gpt', 'claude-ai': 'claude'}[a.harness] || (/^local-agent-mode-/.test(a.harness || '') ? 'claude' : '');
   if (own) return own;                                   // (a bare model name like "flash_lite": the program's own family)
   return (m.toLowerCase().match(/^[a-z]+/) || [''])[0];   // (one we do not know: its first word)
 }
-const famTag = a => { const f = family(a); return f ? h('span', {class: 'tag fam ' + f, title: 'model: ' + (a.model || a.folder_model)}, f) : null; };
+const famTag = a => { const f = family(a); return f ? h('span', {class: 'tag fam ' + f, title: (a.model || a.folder_model) ? 'model: ' + (a.model || a.folder_model) : 'model not reported; this program runs ' + f + ' models'}, f) : null; };
 // (what a ping does when the agent is not listening: what its harness adapter can do - adapters/*/adapter.json)
 function wakeText(a) {
   if (a.gone) return 'Its conversation no longer exists: the last wake found it gone. You can remove this agent from the list.';
   const w = a.wake || [], hn = a.harness ? ' (' + a.harness + ')' : '';
   const closed = w.includes('wake_closed') ? ' Closed, its adapter wakes it too.' :
     w.includes('open_prefilled') ? ' Closed, a notification offers a link that fills a line in, never sends it (opened in a window of another folder it is a new chat, not this session).' : ' Closed, a notification tells you.';
-  const now = a.listening ? 'Listening now: a ping reaches it at once. ' : '';
+  const now = (a.listening ? 'Listening now: a ping reaches it at once. ' : '') +
+    (a.wake_failed && !a.listening ? 'The last wake failed (' + a.wake_failed + '). Otherwise: ' : '');
   if (w.includes('arm')) return now + 'Woken by itself' + hn + ': it arms a listener after every turn.' + closed;
   if (w.includes('wake_open')) return now + 'Its adapter wakes it while it is open' + hn + '.' + closed;
   if (w.includes('wake_closed')) return now + 'Its adapter wakes it, open or closed' + hn + '.';

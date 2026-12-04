@@ -23,8 +23,49 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 DRY = os.environ.get('ROOSTRY_ADAPTER_DRY') == '1'
+BUSY_SECS = 120                                            # (a turn started and its file written this recently: running)
+
+
+def codex_home():
+    return os.environ.get('CODEX_HOME') or os.path.join(os.path.expanduser('~'), '.codex')
+
+
+def rollout(sid):
+    """the thread's session file (~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl), or None"""
+    files = glob.glob(os.path.join(codex_home(), 'sessions', '**', 'rollout-*%s.jsonl' % sid), recursive=True)
+    return max(files, key=os.path.getmtime) if files else None
+
+
+def codex_bin():
+    """the codex command: on PATH (the CLI), else the newest copy the desktop app keeps for itself
+    (%LOCALAPPDATA%/OpenAI/Codex/bin/<hash>/codex.exe, seen with the app, 2026-12-04)"""
+    found = shutil.which('codex')
+    if found:
+        return found
+    app = glob.glob(os.path.join(os.environ.get('LOCALAPPDATA', ''), 'OpenAI', 'Codex', 'bin', '*', 'codex.exe'))
+    return max(app, key=os.path.getmtime) if app else None
+
+
+def thread_state(path):
+    """(its working folder, whether a turn is running): the session_meta's cwd; running = its last task_started has
+    no task_complete / turn_aborted after it and the file was written in the last BUSY_SECS"""
+    cwd, running = None, False
+    try:
+        for line in open(path, encoding='utf-8', errors='replace'):
+            if cwd is None and '"session_meta"' in line:
+                try:
+                    cwd = (json.loads(line).get('payload') or {}).get('cwd')
+                except ValueError:
+                    pass
+            for mark, state in (('"task_started"', True), ('"task_complete"', False), ('"turn_aborted"', False)):
+                if mark in line and '"event_msg"' in line:
+                    running = state
+    except OSError:
+        return None, False
+    return cwd, running and time.time() - os.path.getmtime(path) < BUSY_SECS
 
 
 def wake(req):
@@ -35,13 +76,20 @@ def wake(req):
     text = ('New messages for you in Roostry (%s in #%s). Read them with hub_inbox and answer them.'
             % ('the user' if who == 'user' else '@' + who, req.get('room') or '?'))
     if os.environ.get('ROOSTRY_UNATTENDED') == '1':
-        codex = shutil.which('codex')
         if DRY:
             return {'ok': True, 'mode': 'wake_closed'}
+        codex = codex_bin()
         if not codex:
-            return {'ok': False, 'error': 'no codex command on PATH'}
-        kw = {'cwd': req.get('cwd') or None, 'stdin': subprocess.PIPE, 'stdout': subprocess.DEVNULL,
-              'stderr': subprocess.DEVNULL}
+            return {'ok': False, 'error': 'no codex command (not on PATH, and no Codex app copy in '
+                                          '%LOCALAPPDATA%/OpenAI/Codex/bin)'}
+        path = rollout(sid)
+        if not path:
+            return {'ok': False, 'error': 'Codex has no session file for thread %s' % sid}
+        cwd, running = thread_state(path)
+        if running:                                        # (a second turn beside a running one would fight it)
+            return {'ok': False, 'error': 'busy: thread %s is in a turn right now; the message waits in its inbox' % sid}
+        kw = {'cwd': cwd if cwd and os.path.isdir(cwd) else None, 'stdin': subprocess.PIPE,
+              'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
         if os.name == 'nt':
             kw['creationflags'] = 0x08000000 | 0x00000200        # (no window, its own process group)
         else:
@@ -66,7 +114,7 @@ def window_name(minutes):
 
 
 def usage():
-    home = os.environ.get('CODEX_HOME') or os.path.join(os.path.expanduser('~'), '.codex')
+    home = codex_home()
     files = sorted(glob.glob(os.path.join(home, 'sessions', '**', 'rollout-*.jsonl'), recursive=True),
                    key=os.path.getmtime, reverse=True)
     if not files:
