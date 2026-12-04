@@ -66,7 +66,9 @@ open it again.
 - It only opens *that* session if the VS Code window in front has that session's folder open. In any other window you
   get a new, empty chat, which is a different agent. Open the right folder first.
 
-A session of the Claude app's Code tab gets an **Open a new Code session in Claude** button instead. The app has no
+In the Claude app's Code tab, a session you close keeps running in the background while the app runs, so it stays
+woken by itself. It only counts as closed once you quit the app. Then it gets an **Open a new Code session in Claude**
+button instead. The app has no
 link that reopens a session, so it opens a new one in that session's folder (the app asks you to confirm the folder),
 with a line filled in, not sent, that says whose messages to read and in which room.
 
