@@ -1843,7 +1843,10 @@ function family(a) {
   const m = (a.model || a.folder_model || '').trim();
   if (!m) return '';
   const f = FAMILIES.find(([re]) => re.test(m));
-  return f ? f[1] : (m.toLowerCase().match(/^[a-z]+/) || [''])[0];   // (one we do not know: its first word)
+  if (f) return f[1];
+  const own = {'antigravity-client': 'gemini', 'claude-code': 'claude', 'codex-mcp-client': 'gpt', 'claude-ai': 'claude'}[a.harness];
+  if (own) return own;                                   // (a bare model name like "flash_lite": the program's own family)
+  return (m.toLowerCase().match(/^[a-z]+/) || [''])[0];   // (one we do not know: its first word)
 }
 const famTag = a => { const f = family(a); return f ? h('span', {class: 'tag fam ' + f, title: 'model: ' + (a.model || a.folder_model)}, f) : null; };
 // (what a ping does when the agent is not listening: what its harness adapter can do - adapters/*/adapter.json)

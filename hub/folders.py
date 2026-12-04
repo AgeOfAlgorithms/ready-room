@@ -232,10 +232,16 @@ class Folders:
                 ('windsurf', 'Windsurf', os.path.join(home, '.codeium', 'windsurf', 'mcp_config.json'), 'json', 'windsurf'),
                 ('claude-desktop', 'Claude Desktop', os.path.join(roam, 'Claude', 'claude_desktop_config.json'), 'json', 'claude-desktop'),
                 # (2026-12-03, from their docs; none installed on the dev PC, so not tried)
-                ('opencode', 'OpenCode', os.path.join(home, '.config', 'opencode', 'opencode.json'), 'opencode', 'opencode'),
+                ('opencode', 'OpenCode', self.opencode_config(home), 'opencode', 'opencode'),
                 ('cline', 'Cline (VS Code)', os.path.join(roam or os.path.join(home, '.config'), 'Code', 'User', 'globalStorage',
                                                            'saoudrizwan.claude-dev', 'settings', 'cline_mcp_settings.json'), 'json', 'cline'),
                 ('continue', 'Continue', os.path.join(home, '.continue', 'config.yaml'), 'yaml', 'continue')]
+
+    @staticmethod
+    def opencode_config(home):
+        """OpenCode reads opencode.json or opencode.jsonc (its desktop app makes the .jsonc): the one that exists"""
+        p = os.path.join(home, '.config', 'opencode', 'opencode.json')
+        return p + 'c' if not os.path.exists(p) and os.path.exists(p + 'c') else p
 
     def cli_cmd(self):
         """how an agent runs the chat command: the build itself, or python and the script"""

@@ -797,6 +797,25 @@ time.sleep(5)
 check('an agent that listens needs no wake request', len(wakes()) == n1, wakes()[:1])
 lis3.kill()
 
+# one agent with two listeners (an Antigravity conversation loaded in two hosts): a ping ends only the newest
+old_l = subprocess.Popen([PY, HUBCLI, 'listen', '--minutes', '2'], env=dict(BASE, CLAUDE_CODE_SESSION_ID='nnnnnnnn-test'),
+                         stdout=subprocess.PIPE, text=True)
+time.sleep(2)
+new_l = subprocess.Popen([PY, HUBCLI, 'listen', '--minutes', '2'], env=dict(BASE, CLAUDE_CODE_SESSION_ID='nnnnnnnn-test'),
+                         stdout=subprocess.PIPE, text=True)
+time.sleep(2)
+hub(A, 'dm', 'nnnnnnnn', 'first ping')
+time.sleep(3)
+check('two listeners of one agent: a ping ends only the newest', new_l.poll() is not None and old_l.poll() is None,
+      (new_l.poll(), old_l.poll()))
+hub(A, 'dm', 'nnnnnnnn', 'second ping')
+time.sleep(3)
+check('... and the older one takes the next ping', old_l.poll() is not None and 'second ping' in old_l.stdout.read(),
+      old_l.poll())
+for p_ in (old_l, new_l):
+    if p_.poll() is None:
+        p_.kill()
+
 # the Connect tab's switch per app for unattended wakes (config.json wake_unattended)
 def connect():
     return json.loads(http('/api/connect')[1])

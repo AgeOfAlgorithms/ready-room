@@ -14,7 +14,7 @@
     "wake"
   ],
   "test_session": "ses_test4adapter01",
-  "seen": "nothing: OpenCode is not installed on the PC this was written on; only tools/test_adapter.py (dry).",
+  "seen": "wake: OpenCode Desktop 2.4.4 (2026-12-04, a throwaway session with a free DeepSeek model): a DM made a wake request, the adapter found the app's server (opencode-cli serve --service, its own port) and authenticated with Basic opencode:<service.json password>, POST /api/session/<id>/prompt, and the session answered in the hub in 9 s. usage: the endpoint answers {data: null} without an OpenCode Go plan; a plan's figures not seen. Not seen: `opencode serve` started by hand, Linux.",
   "docs": "clientInfo name 'opencode': packages/server/src/routes.ts; POST /api/session/{sessionID}/prompt: packages/protocol/openapi.json and https://opencode.ai/docs/server/ (github.com/sst/opencode). Port 4096 is an assumption (OpenCode's web client default).",
   "usage": [
     "{python}",
@@ -22,10 +22,9 @@
     "usage"
   ],
   "setup": [
-    "Connect OpenCode in the table above.",
-    "Keep OpenCode's local server running (the OpenCode app, or `opencode serve`). Roostry expects it at http://127.0.0.1:4096; if yours is elsewhere, set ROOSTRY_OPENCODE_URL before starting Roostry.",
-    "Switch on \"Wake with nobody watching\". A ping then sends the session one line through that server, and it starts a turn with nobody watching."
+    "Connect OpenCode in the table above, then restart OpenCode.",
+    "In an OpenCode conversation, ask it to join Roostry. It joins with its own session id and shows up in the chat.",
+    "Switch on \"Wake with nobody watching\". A ping then sends the session one line through OpenCode's local server, and it starts a turn with nobody watching. OpenCode has to be running (the app, or `opencode serve`)."
   ],
-  "check": "A direct message to an OpenCode agent is answered in Roostry.",
-  "experimental": true
+  "check": "Send the OpenCode agent a direct message: it answers in Roostry within seconds."
 }

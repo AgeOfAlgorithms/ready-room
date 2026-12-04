@@ -48,7 +48,7 @@ class Chat:
         self.ask_waiters = {}                  # ask id -> futures of agents still waiting for the answer
         self.turn_end = {}                     # agent -> when its last turn ended (the Stop hook says so)
         self.declared = {}                     # agent -> (since, what): 'working on it', said by the agent itself
-        self.listeners = {}                   # agent -> set of futures (waiting `listen` connections)
+        self.listeners = {}                   # agent -> list of futures, oldest first (waiting `listen` connections)
         self.hook_listener = {}               # agent -> the future of its hook-armed listener (one at a time)
         self.db.executescript('''
             CREATE TABLE IF NOT EXISTS agents (agent TEXT PRIMARY KEY, handle TEXT, kind TEXT, last REAL);
@@ -637,7 +637,7 @@ class Chat:
             self.db.execute('UPDATE agents SET %s=(SELECT %s FROM agents WHERE agent=?) WHERE agent=? AND '
                             "COALESCE(%s, '')=''" % (col, col, col), (old, me))
         self.db.execute('DELETE FROM agents WHERE agent=?', (old,))
-        self.listeners.setdefault(me, set()).update(self.listeners.pop(old, set()))
+        self.listeners.setdefault(me, []).extend(self.listeners.pop(old, []))
         self.db.commit()
 
     def delete_agent(self, agent):
@@ -652,7 +652,7 @@ class Chat:
         for sql in ('DELETE FROM members WHERE agent=?', 'DELETE FROM inbox WHERE agent=?',
                     'DELETE FROM kicked WHERE agent=?', 'DELETE FROM agents WHERE agent=?'):
             self.db.execute(sql, (self.kick_key(agent) if 'kicked' in sql else agent,))
-        for fut in self.listeners.pop(agent, set()):
+        for fut in self.listeners.pop(agent, []):
             if not fut.done():
                 fut.set_result(False)
         self.db.commit()
@@ -747,12 +747,21 @@ class Chat:
             hookf.set_result(True)                     #  `listen` of the same session stays waiting - two would wake
             heard = True                               #  it twice)
         else:
-            for fut in self.listeners.pop(agent, set()):
-                if not fut.done():
-                    fut.set_result(True)
-                    heard = True
+            heard = self.hand(agent)
         if not heard and getattr(self, 'waker', None):         # (nobody listening: its harness adapter may wake it)
             self.waker.on_ping(agent, msg_id, why)
+
+    def hand(self, agent):
+        """give the pings to the newest waiting listener of an agent only; the older ones stay waiting and take over
+        when it goes. (An Antigravity conversation loaded in several hosts keeps one listener per host, and every
+        listener that ends makes its host resume the conversation: one turn of the user's quota each.)"""
+        waiting = self.listeners.get(agent) or []
+        for fut in reversed(waiting):
+            if not fut.done():
+                fut.set_result(True)
+                waiting.remove(fut)
+                return True
+        return False
 
     def post(self, author, room_id, text):
         """-> (message id, handles pinged, handles nobody answers to)"""
@@ -818,9 +827,7 @@ class Chat:
                                 "('default', 'event')))", (me, BOSS, old or BOSS)).rowcount
         self.db.commit()
         if moved:
-            for fut in self.listeners.pop(me, set()):
-                if not fut.done():
-                    fut.set_result(True)
+            self.hand(me)
         return name
 
     def drop_role(self, me):
@@ -1022,10 +1029,11 @@ class Chat:
                     if old and not old.done():
                         old.set_result('superseded')
                     self.hook_listener[me] = fut
-                self.listeners.setdefault(me, set()).add(fut)
+                self.listeners.setdefault(me, []).append(fut)
                 gone = asyncio.ensure_future(reader.read(1))
                 await asyncio.wait({fut, gone}, return_when=asyncio.FIRST_COMPLETED)
-                self.listeners.get(me, set()).discard(fut)
+                if fut in self.listeners.get(me, []):
+                    self.listeners[me].remove(fut)
                 if self.hook_listener.get(me) is fut:
                     self.hook_listener.pop(me, None)
                 if not fut.done():
