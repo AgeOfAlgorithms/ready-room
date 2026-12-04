@@ -17,12 +17,13 @@ your own. Copy `_template/` to start; folders starting with `_` are never used. 
 | `match` | more labels it answers for (optional) |
 | `kind` | `push`: Roostry runs it for each request. `pull`: a bridge that the harness itself has to start connects to Roostry and takes the requests |
 | `can` | what it can do: `arm` (the harness keeps a listener armed, so wakes are rare), `wake_open` (wakes an open idle session), `wake_closed` (wakes or resumes a closed one), `open_prefilled` (opens the session, or a new chat, with the message filled in, not sent), `open` (opens the session, nothing filled in). Empty = notification only |
-| `unattended` | `true` if it starts a turn with nobody watching (the session then runs tools with its usual permissions), or a list of the capabilities that do. Those are used only for harnesses the user allowed: `"wake_unattended": ["<harness>", ...]` in Roostry's `config.json`. A push adapter is told with `ROOSTRY_UNATTENDED=1` or `0` |
+| `unattended` | `true` if it starts a turn with nobody watching (the session then runs tools with its usual permissions), or a list of the capabilities that do. Those are used only for harnesses the user allowed: the Connect tab's switch per app, kept as `"wake_unattended": ["<harness>", ...]` in Roostry's `config.json`. A push adapter is told with `ROOSTRY_UNATTENDED=1` or `0` |
 | `run` | push: the command for one request |
 | `listen` | pull: the command that starts its bridge (the harness starts it; the docs say how) |
 | `install` / `remove` | optional: what it adds to a folder that joins Roostry, and takes out again (`{folder}`); idempotent |
 | `usage` | optional: prints how much of the plan's limits is used (below) |
 | `title` | optional: the name shown to the user (default: `harness`) |
+| `setup` | optional: what the user has to do for it to work, shown in the Connect tab (`{python}` and `{dir}` are filled in). Say plainly what was never tried |
 | `seen` / `docs` | what was seen working, and what is only from documentation |
 | `test_session` | optional: a sample conversation id in the harness's own format, for `tools/test_adapter.py` |
 

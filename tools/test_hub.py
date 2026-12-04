@@ -797,5 +797,28 @@ time.sleep(5)
 check('an agent that listens needs no wake request', len(wakes()) == n1, wakes()[:1])
 lis3.kill()
 
+# the Connect tab's switch per app for unattended wakes (config.json wake_unattended)
+def connect():
+    return json.loads(http('/api/connect')[1])
+
+
+ag = next((a for a in connect().get('adapters', []) if a['harness'] == 'antigravity-client'), {})
+check('the Connect data lists the adapters, with the switch off by default and the setup help filled in',
+      ag.get('unattended', {}).get('on') is False and '{dir}' not in ag.get('setup', '') and 'adapter.py' in ag.get('setup', '')
+      and 'switched off' in ag.get('wake', ''), ag)
+st, _ = http('/api/connect/wake', {'harness': 'antigravity-client', 'on': True})
+check('the switch needs the page header (403 without)', st == 403, st)
+st, body = http('/api/connect/wake', {'harness': 'antigravity-client', 'on': True}, {'X-Hub': '1'})
+cfgnow = json.load(open(os.path.join(TMP, 'config.json')))
+ag = next((a for a in connect()['adapters'] if a['harness'] == 'antigravity-client'), {})
+check('switching it on writes wake_unattended and keeps the rest of config.json',
+      st == 200 and json.loads(body)['ok'] and cfgnow.get('wake_unattended') == ['antigravity-client']
+      and cfgnow.get('wake_notify') is False and ag['unattended']['on'] and 'helper' in ag['wake'], (body, cfgnow, ag))
+st, body = http('/api/connect/wake', {'harness': 'claude-ai', 'on': True}, {'X-Hub': '1'})
+check('an adapter that never wakes with nobody watching has no switch', not json.loads(body)['ok'], body)
+http('/api/connect/wake', {'harness': 'antigravity-client', 'on': False}, {'X-Hub': '1'})
+check('... and switching it off takes it out again',
+      json.load(open(os.path.join(TMP, 'config.json'))).get('wake_unattended') == [])
+
 print('\n%s' % ('ALL OK' if not fails else 'FAILED: ' + ', '.join(fails)))
 sys.exit(1 if fails else 0)

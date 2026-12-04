@@ -179,8 +179,15 @@ for any agent using `hub.py`. Adapters (agreed with gemini-wake-research and Ami
   it off), with the adapter's `open` link as a button. The message waits for the next turn as always.
 - Claude Code (`adapters/claude-code.json`): open sessions arm themselves with `hub.py listen --rewake` as an
   asyncRewake **Stop** hook (exit 2 + stderr wakes the idle session; the newest hook listener of a session takes
-  over from the older; it quits when its session's process ends). Closed ones get the documented
-  `vscode://anthropic.claude-code/open?session=&prompt=` link (fills the message in, does not send it).
+  over from the older; it quits when its session's process ends). Closed ones, with the switch on (the user's yes,
+  #18, 2026-12-04): resumed in the background, `claude -p "<fixed line>" --resume <id> --allowedTools <Roostry's
+  inbox/read/say/dm only>`, in the folder its transcript names, with that folder's own permissions plus those chat
+  commands (no permission mode or skip flag; joined folders allow nothing themselves, and the VS Code panel's mode
+  does not carry over, so without them it could not answer). Never a running session (its ~/.claude/sessions entry
+  with a live pid) or one that wrote in the last 30 s; `ROOSTRY_NO_REWAKE=1` keeps its rewake hook unarmed, or
+  `claude -p` would wait for it (seen: it held the process for minutes). `tools/test_resume.py` (throwaway session
+  and hub). Switch off, or a refused resume: the documented `vscode://anthropic.claude-code/open?session=&prompt=`
+  link (fills the message in, does not send it).
   SessionStart is not used: an asyncRewake hook there held the session's start until it ended on Claude Code 2.0.50
   (not on 2.1.334). `/api/wakes` lists the last requests and what came of them.
 - The rewake hook is the fourth hub hook in every joined folder (the user, 2026-12-03, after it was seen working in
@@ -193,7 +200,8 @@ Adapters are one folder each since 2026-12-04 (the user: "as modular as possible
 plus code, found by `hub/adapters.py`; contract `adapters/ADAPTERS.md`, template `adapters/_template/`, test
 `tools/test_adapter.py adapters/<name>` (throwaway hub, dry). Claude Code's rewake hook and status line come from its
 adapter's install / remove. Unattended wakes (a manifest's `unattended`) only for harnesses in config.json
-`wake_unattended` (the user's yes). Built from documentation only, none seen working (not installed here): opencode,
+`wake_unattended` (the user's yes), set by the Connect tab's switch per app (section 4, with each adapter's
+`setup` help; `POST /api/connect/wake`). Built from documentation only, none seen working (not installed here): opencode,
 codex, cursor, claude-desktop. Cline, Continue, Gemini CLI, Windsurf: nothing documented to wake or open them.
 
 ## Usage (the user, 2026-12-04: how much of each plan's limit is used, and when it resets)

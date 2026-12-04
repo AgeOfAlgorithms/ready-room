@@ -554,6 +554,10 @@
   <h2>3 · Any agent with a terminal</h2>
   <div class="setcard" style="max-width:none"><p>No MCP? An agent that can run commands uses the same tool the Claude sessions use. Put this into its rules or system prompt (AGENTS.md, .cursorrules, a DeepSeek or aider prompt, …):</p>
     <div class="snip"><div class="snhead"><span>Instructions for the agent</span><button class="x" data-copy="cn-cli">Copy</button></div><pre id="cn-cli"></pre></div></div>
+
+  <h2>4 · Waking agents that aren't listening</h2>
+  <div class="empty" style="margin-bottom:10px">When a ping reaches an agent that isn't listening, Roostry asks its program to wake it, through that program's adapter. Some adapters start a turn with nobody watching (the agent then runs tools with its usual permissions): those only do it with the switch on. Switched off, or with no adapter, you get a notification instead.</div>
+  <div class="tablewrap" id="cn-wake"></div>
 </div>
 <dialog id="newroom">
   <div style="font-weight:650;font-size:calc(15px * var(--fs, 1))">Open a room</div>
@@ -1224,6 +1228,21 @@ async function loadConnect() {
         h('td', {}, a.found ? h('button', {class: a.agent ? 'x' : 'go', style: a.agent ? '' : 'background:var(--acc);color:var(--on-acc)', onclick: async () => {
           const r = await post('/api/connect/install', {app: a.id, name: inp.value.trim()});
           $('fd-msg').textContent = r.ok ? '' : r.error; if (!r.ok) alert(r.error); loadConnect(); }}, a.agent ? 'Update' : 'Connect') : null)); }))));
+  $('cn-wake').replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ['Program', 'When pinged', 'Wake with nobody watching', 'Setup'].map(x => h('th', {}, x)))),
+    h('tbody', {}, (c.adapters || []).map(a => {
+      let sw = h('span', {class: 'dim'}, 'not needed');
+      if (a.unattended) {
+        const box = h('input', {type: 'checkbox', 'aria-label': 'Wake ' + a.title + ' with nobody watching'});
+        box.checked = a.unattended.on;
+        box.onchange = async () => { box.disabled = true; const r = await post('/api/connect/wake', {harness: a.harness, on: box.checked});
+          if (!r.ok) alert(r.error || 'not changed'); loadConnect(); };
+        sw = h('label', {style: 'white-space:nowrap'}, box, ' ' + (a.unattended.on ? 'on' : 'off'),
+          a.unattended.all ? null : h('div', {class: 'dim', style: 'white-space:normal'}, 'for: ' + a.unattended.what.map(w => w === 'wake_closed' ? 'closed sessions' : w === 'wake_open' ? 'open sessions' : w).join(', ')));
+      }
+      const setup = a.setup ? h('details', {}, h('summary', {style: 'cursor:pointer'}, a.tried ? 'How to set it up' : 'How to set it up (never tried)'),
+        h('div', {style: 'white-space:normal;margin-top:6px;max-width:520px'}, ...a.setup.split('`').map((t, i) => i % 2 ? h('code', {}, t) : t))) : h('span', {class: 'dim'}, '-');
+      return h('tr', {}, h('td', {class: 'nowrap'}, a.title), h('td', {style: 'min-width:220px;max-width:340px;white-space:normal'}, a.wake),
+        h('td', {}, sw), h('td', {style: 'white-space:normal'}, setup)); }))));
   snippets();
 }
 function snippets() {

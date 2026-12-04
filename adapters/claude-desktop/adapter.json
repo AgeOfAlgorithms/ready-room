@@ -12,5 +12,6 @@
     "wake"
   ],
   "seen": "nothing: only tools/test_adapter.py (dry). The clientInfo name 'claude-ai' is from a community list (apify/mcp-client-capabilities), not confirmed.",
-  "docs": "claude://claude.ai/new?q=: https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link"
+  "docs": "claude://claude.ai/new?q=: https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link",
+  "setup": "Nothing to set up beyond connecting it (the table above). Claude Desktop can't be woken from outside: the notification opens a new chat with the message filled in. Never tried."
 }

@@ -23,5 +23,6 @@
     "{python}",
     "{dir}/adapter.py",
     "usage"
-  ]
+  ],
+  "setup": "Install Codex with the `codex` command on PATH and connect it (the table above). With unattended wakes on, a conversation is resumed in the background (`codex exec resume <id>`) in its own sandbox; approval requests are refused there. Off: the notification has a link that opens the thread in the Codex app. Never tried: Codex was not installed on the PC this was built on."
 }

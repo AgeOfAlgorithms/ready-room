@@ -19,5 +19,6 @@
     "{python}",
     "{dir}/adapter.py",
     "usage"
-  ]
+  ],
+  "setup": "Antigravity can't be woken from outside on its own, so a small Roostry helper does it, and it only works while the helper runs. Start it from an Antigravity conversation of its own: ask that conversation to run `{python} \"{dir}/adapter.py\" listen` as a background command and leave it running (it prints \"roostry bridge: listening for antigravity-client\"). Keep that conversation open; after Antigravity restarts, start the helper again. Then switch unattended wakes on. Not working yet: the plugin route (a helper Antigravity starts by itself) never started on the PC this was built on; that needs the Antigravity app, and every Antigravity there was the command line (agy.exe)."
 }

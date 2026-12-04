@@ -279,7 +279,7 @@ class Folders:
             apps.append({'id': aid, 'name': title, 'path': path, 'found': here, 'agent': name, 'usual': usual,
                          'wake': self.wake_info(aid)})
         e = self.mcp_entry('NAME')
-        return {'apps': apps, 'entry': e, 'cli': os.path.join(self.root, 'tools', 'hub.py').replace(os.sep, '/'), 'cli_cmd': self.cli_cmd(),
+        return {'apps': apps, 'adapters': self.adapters_info(), 'entry': e, 'cli': os.path.join(self.root, 'tools', 'hub.py').replace(os.sep, '/'), 'cli_cmd': self.cli_cmd(),
                 'python': e['command']}
 
     def wake_info(self, aid):
@@ -288,11 +288,12 @@ class Folders:
         spec = next((s for s in adapters.load(self.adapter_dirs) if os.path.basename(s['_dir']) == aid), None)
         if not spec:
             return 'No adapter yet: a notification tells you, and it sees the ping at its next turn.'
-        cfg = self.cfg()
+        return self.wake_text(spec, self.cfg())
+
+    def wake_text(self, spec, cfg):
         untried = ' (built, not tried yet)' if str(spec.get('seen') or '').startswith('nothing') else ''
         if not adapters.allowed(spec, cfg):
-            return ('Notification only: its adapter wakes conversations with nobody watching, which needs your yes '
-                    '(config.json wake_unattended).')
+            return 'Notification only: its adapter wakes conversations with nobody watching, and that is switched off.'
         can = adapters.can(spec, cfg)
         if spec.get('kind') == 'pull':
             waker = getattr(getattr(self.hub, 'chat', None), 'waker', None)
@@ -300,6 +301,11 @@ class Folders:
             what = 'open or closed conversations' if 'wake_closed' in can else 'open conversations'
             return ('Woken through its Roostry helper, %s: helper %s.%s' %
                     (what, 'connected now' if on else 'not running now, so a notification until it runs', untried))
+        closed = ('closed: resumed in the background.' if 'wake_closed' in can else
+                  'closed: a notification opens it with the message filled in.' if 'open_prefilled' in can else
+                  'closed: a notification.')
+        if 'arm' in can:
+            return 'Woken by itself while open (its hook listens after every turn); ' + closed + untried
         if 'wake_closed' in can:
             return 'Woken by its adapter, open or closed.' + untried
         if 'wake_open' in can:
@@ -309,6 +315,34 @@ class Folders:
         if 'open' in can:
             return 'Not woken: a notification offers to open the conversation.' + untried
         return 'Notification only: it sees the ping at its next turn.'
+
+    def adapters_info(self):
+        """every adapter for the Connect tab: what a ping does, its switch for unattended wakes, its setup help"""
+        cfg, out = self.cfg(), []
+        for spec in adapters.load(self.adapter_dirs):
+            u = spec.get('unattended')
+            out.append({'harness': spec['harness'], 'title': spec.get('title') or spec['harness'],
+                        'wake': self.wake_text(spec, cfg), 'setup': self.setup_text(spec),
+                        'unattended': None if not u else {'on': adapters.yes(spec, cfg), 'all': u is True,
+                                                          'what': [] if u is True else list(u)},
+                        'tried': not str(spec.get('seen') or '').startswith('nothing')})
+        return sorted(out, key=lambda a: a['title'].lower())
+
+    def setup_text(self, spec):
+        py = ('"%s" run' % os.environ['ROOSTRY_EXE'].replace(os.sep, '/')) if os.environ.get('ROOSTRY_EXE') else 'python'
+        return str(spec.get('setup') or '').replace('{python}', py).replace('{dir}', spec['_dir'].replace(os.sep, '/'))
+
+    def set_unattended(self, harness, on):
+        """the per-app switch: the user's yes (or no) for waking that app's conversations with nobody watching"""
+        if not any(s['harness'] == harness and s.get('unattended') for s in adapters.load(self.adapter_dirs)):
+            return 'no adapter with unattended wakes for %r' % harness
+        cfg = self.cfg()
+        if not cfg and os.path.exists(self.cfg_path):
+            return 'config.json could not be read; nothing changed'
+        cur = [h for h in (cfg.get('wake_unattended') or []) if h != harness]
+        cfg['wake_unattended'] = cur + ([harness] if on else [])
+        self.save(cfg)
+        return ''
 
     def connect_install(self, aid, name):
         name = re.sub(r'[^A-Za-z0-9_.\-]', '-', str(name or '').strip())[:32]
@@ -359,6 +393,13 @@ class Folders:
             err = self.connect_install(b.get('app'), b.get('name'))
             return web.json_response({'ok': not err, 'error': err})
 
+        async def wake_set(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            err = self.set_unattended(str(b.get('harness') or ''), bool(b.get('on')))
+            return web.json_response({'ok': not err, 'error': err})
+
         async def get(_):
             return web.json_response({'folders': self.listing()}, headers={'Cache-Control': 'no-store'})
 
@@ -398,4 +439,5 @@ class Folders:
         return [web.get('/api/folders', get), web.post('/api/folders/add', add),
                 web.post('/api/folders/remove', remove), web.get('/api/settings', settings_get),
                 web.post('/api/settings', settings_set), web.get('/api/connect', connect_get),
-                web.post('/api/connect/install', connect_set), web.post('/api/folders/model', model)]
+                web.post('/api/connect/install', connect_set), web.post('/api/connect/wake', wake_set),
+                web.post('/api/folders/model', model)]

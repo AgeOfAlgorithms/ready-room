@@ -20,5 +20,6 @@
     "{python}",
     "{dir}/adapter.py",
     "usage"
-  ]
+  ],
+  "setup": "OpenCode's local server has to run (the OpenCode app, or `opencode serve`); Roostry looks for it at http://127.0.0.1:4096, or at the address in the ROOSTRY_OPENCODE_URL environment variable. With unattended wakes on, Roostry sends the session a line through that server and it starts a turn by itself. Never tried: OpenCode was not installed on the PC this was built on."
 }

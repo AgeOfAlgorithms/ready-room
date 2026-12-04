@@ -213,6 +213,8 @@ def listen(minutes, rewake=False):
     """wait for pings, print them, exit. rewake: run as a Claude Code hook with asyncRewake (the harness arms it at
     every turn end and at session start): the pings go to stderr with exit code 2, which wakes the session even when
     it is idle; a newer hook listener of the same session ends this one quietly (exit 0)"""
+    if rewake and os.environ.get('ROOSTRY_NO_REWAKE') == '1':
+        return 0                                               # (a background resume: its turn must end, not wait)
     if rewake:
         try:                                                   # (the hook's input names the session)
             sid = str(json.loads(sys.stdin.read() or '{}').get('session_id') or '')
