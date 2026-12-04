@@ -823,7 +823,9 @@ def window():
     win = webview.create_window('Ready Room', 'http://127.0.0.1:%d/' % HTTP, width=1180, height=820,
                                 min_size=(820, 520), js_api=Api(),
                                 background_color={'midnight': '#15171c', 'dark': '#15171c', 'deck': '#171716', 'signal': '#0b1b30',
-                                                  'daylight': '#eef0f4', 'light': '#eef0f4'}.get(
+                                                  'daylight': '#eef0f4', 'light': '#eef0f4', 'pressroom': '#ede6d6',
+                                                  'pressroom-dark': '#191816', 'pine': '#f5f2eb', 'pine-dark': '#141a18',
+                                                  'brass': '#f5f3ee', 'brass-dark': '#161615'}.get(
                                                       (_config().get('ui') or {}).get('theme'), '#e7e0d0'),
                                 text_select=True)                 # (text in the window can be selected and copied)
 

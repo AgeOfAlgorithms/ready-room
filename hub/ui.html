@@ -41,6 +41,49 @@
     --hover: #dce1ea; --scroll: #cfd5df; --scroll2: #aab3c2; --graph1: #f6f8fb;
     --c-com: #7a8494; --c-key: #8a3fc4; --c-str: #2f7d32; --c-num: #b3541e; --c-fn: #1f5fd1; --c-type: #0b7f79; --c-var: #8a5a00; --c-meta: #5b6473;
   }
+  /* the colour schemes of the naming discussion (2026-12-03): Pressroom, Pine & Ochre, Brass & Carbon - light and dark */
+  :root[data-theme="pressroom"] {
+    --bg: #ede6d6; --panel: #f7f2e7; --panel2: #e4dcc9; --line: #d3c9b3; --fg: #23211e; --dim: #665e51;
+    --ok: #2f7d4f; --warn: #b3700a; --bad: #9e2a1d; --acc: #c93b2b; --held: #a89f8c; --on-acc: #fff8ee; --pip: #2a6f97;
+    --acc-soft: rgba(201,59,43,.11); --sel: rgba(201,59,43,.22);
+    --hover: #ddd4bf; --scroll: #cfc5ae; --scroll2: #a99f89; --graph1: #faf6ee;
+    --c-com: #8a8271; --c-key: #a8301a; --c-str: #2f6f3e; --c-num: #96560f; --c-fn: #1d4f91; --c-type: #0f6f6a; --c-var: #7a4a00; --c-meta: #665e51;
+  }
+  :root[data-theme="pressroom-dark"] {
+    --bg: #191816; --panel: #22211e; --panel2: #2c2a26; --line: #3a3732; --fg: #ede6d6; --dim: #a39a8a;
+    --ok: #7fbf7a; --warn: #e0a24a; --bad: #f07162; --acc: #e0503d; --held: #5f5a51; --on-acc: #fff8ee; --pip: #7fb4d6; --on-pip: #10202c;
+    --acc-soft: rgba(224,80,61,.15); --sel: rgba(224,80,61,.32);
+    --hover: #35332e; --scroll: #34312c; --scroll2: #565148; --graph1: #262420;
+    --c-com: #8c8576; --c-key: #f07162; --c-str: #a8cf7a; --c-num: #e0a24a; --c-fn: #8ec7ff; --c-type: #6fd0c0; --c-var: #e0b860; --c-meta: #a39a8a;
+  }
+  :root[data-theme="pine"] {
+    --bg: #f5f2eb; --panel: #fbf9f4; --panel2: #ece7dc; --line: #dad3c4; --fg: #182420; --dim: #5b6761;
+    --ok: #2e7d5b; --warn: #a86b14; --bad: #b3261e; --acc: #1f5c4a; --held: #a8a293; --on-acc: #f5f2eb; --pip: #a86b14;
+    --acc-soft: rgba(31,92,74,.11); --sel: rgba(31,92,74,.22);
+    --hover: #e3ddd0; --scroll: #d5cebf; --scroll2: #a9a292; --graph1: #fdfcf8;
+    --c-com: #7f877f; --c-key: #1f5c4a; --c-str: #2f6f3e; --c-num: #a86b14; --c-fn: #1d4f91; --c-type: #0f6f6a; --c-var: #7a4a00; --c-meta: #5b6761;
+  }
+  :root[data-theme="pine-dark"] {
+    --bg: #141a18; --panel: #1b2320; --panel2: #232d29; --line: #2f3b36; --fg: #e7e2d6; --dim: #919d97;
+    --ok: #64b89b; --warn: #e3a038; --bad: #ef6a5a; --acc: #4fa98a; --held: #4f5c57; --on-acc: #0f1513; --pip: #f2bf66; --on-pip: #241805;
+    --acc-soft: rgba(79,169,138,.15); --sel: rgba(79,169,138,.32);
+    --hover: #2b3732; --scroll: #29342f; --scroll2: #46554e; --graph1: #1e2724;
+    --c-com: #7f8c86; --c-key: #64b89b; --c-str: #a8cf7a; --c-num: #f2bf66; --c-fn: #8ec7ff; --c-type: #6fd0c0; --c-var: #e3a038; --c-meta: #919d97;
+  }
+  :root[data-theme="brass"] {
+    --bg: #f5f3ee; --panel: #fcfbf8; --panel2: #ece9e2; --line: #dcd8cf; --fg: #1e1d1b; --dim: #67625a;
+    --ok: #2f7d4f; --warn: #a3620c; --bad: #b3261e; --acc: #94691d; --held: #a8a399; --on-acc: #fffdf8; --pip: #5c574e;
+    --acc-soft: rgba(194,145,56,.14); --sel: rgba(194,145,56,.28);
+    --hover: #e4e0d7; --scroll: #d6d1c6; --scroll2: #aaa497; --graph1: #fdfcfa;
+    --c-com: #8a857a; --c-key: #8a6418; --c-str: #2f6f3e; --c-num: #96560f; --c-fn: #1d4f91; --c-type: #0f6f6a; --c-var: #7a4a00; --c-meta: #67625a;
+  }
+  :root[data-theme="brass-dark"] {
+    --bg: #161615; --panel: #1f1f1d; --panel2: #292927; --line: #363633; --fg: #efece4; --dim: #a39c90;
+    --ok: #86c25f; --warn: #e08a3c; --bad: #e5533d; --acc: #d2a249; --held: #5c5953; --on-acc: #161615; --pip: #9db7c4; --on-pip: #10191e;
+    --acc-soft: rgba(210,162,73,.14); --sel: rgba(210,162,73,.30);
+    --hover: #32322f; --scroll: #30302d; --scroll2: #52504a; --graph1: #222220;
+    --c-com: #8a8578; --c-key: #d2a249; --c-str: #a8cf7a; --c-num: #e08a3c; --c-fn: #8ec7ff; --c-type: #6fd0c0; --c-var: #e0b860; --c-meta: #a39c90;
+  }
   :root[data-tone="light"] .at.me { color: #fffaf0; background: var(--warn); }
   :root[data-tone="light"] .lg.k { background: #efe8fb; }
   :root[data-tone="light"] .graph-tooltip, :root[data-tone="light"] .float-tooltip-kap {
@@ -237,7 +280,7 @@
   .msg.boss .au { color: var(--pip) !important; }
   .msg.boss::before { content: ''; position: absolute; left: 46px; top: 4px; bottom: 2px; width: 2px; border-radius: 2px;
                       background: var(--pip); opacity: .55; }
-  .tag.pip, .chip.pip { background: var(--pip); color: #fff; border-color: transparent; }
+  .tag.pip, .chip.pip { background: var(--pip); color: var(--on-pip, #fff); border-color: transparent; }
   dialog button.del:hover { color: var(--bad); border-color: var(--bad); }
   dialog .quick { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   dialog .quick label { margin-top: 0; }
@@ -1069,6 +1112,12 @@ const THEMES = [['paper', 'Paper & Ink', 'light', 'warm paper, black ink, one re
                 ['deck', 'Flight Deck', 'dark', 'charcoal and safety yellow', ['#171716', '#21211f', '#efe9dc', '#f5c400']],
                 ['signal', 'Signal', 'dark', 'navy, cream, signal orange', ['#0b1b30', '#11263f', '#f1e8d6', '#f0641e']],
                 ['daylight', 'Daylight', 'light', 'cool white and blue', ['#eef0f4', '#ffffff', '#1b1f27', '#2f6fed']],
+                ['pressroom', 'Pressroom', 'light', 'letterpress cream, charcoal ink, vermilion', ['#ede6d6', '#f7f2e7', '#23211e', '#c93b2b']],
+                ['pressroom-dark', 'Pressroom Night', 'dark', 'charcoal, cream, vermilion', ['#191816', '#22211e', '#ede6d6', '#e0503d']],
+                ['pine', 'Pine & Ochre', 'light', 'bone parchment, forest green, warm ochre', ['#f5f2eb', '#fbf9f4', '#1f5c4a', '#d48b22']],
+                ['pine-dark', 'Pine & Ochre Night', 'dark', 'deep pine, sage green, ochre', ['#141a18', '#1b2320', '#4fa98a', '#e3a038']],
+                ['brass', 'Brass & Carbon', 'light', 'warm stone, carbon ink, antique brass', ['#f5f3ee', '#fcfbf8', '#1e1d1b', '#c29138']],
+                ['brass-dark', 'Brass & Carbon Night', 'dark', 'carbon, stone, antique brass', ['#161615', '#1f1f1d', '#efece4', '#d2a249']],
                 ['system', 'Match Windows', '', 'Paper & Ink by day, Midnight when Windows is dark', ['#e7e0d0', '#f6f1e6', '#15171c', '#1e2128']]];
 const OLD_THEME = {dark: 'midnight', light: 'daylight'};
 function applySettings(st) {

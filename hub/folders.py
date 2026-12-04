@@ -13,7 +13,8 @@ import time
 
 from aiohttp import web
 
-THEMES = ('paper', 'midnight', 'deck', 'signal', 'daylight', 'system')
+THEMES = ('paper', 'midnight', 'deck', 'signal', 'daylight', 'pressroom', 'pressroom-dark', 'pine', 'pine-dark', 'brass',
+          'brass-dark', 'system')
 EVENTS = (('SessionStart', 'start'), ('UserPromptSubmit', 'prompt'), ('Stop', 'stop'))
 MARK = 'hub_hook.py'
 
