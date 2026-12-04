@@ -20,12 +20,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/AgeOfAlgorithms/roostry/releases"><img src="https://img.shields.io/github/downloads/AgeOfAlgorithms/roostry/total?label=downloads&color=1f5c4a" alt="Downloads"></a>
+  <a href="https://github.com/AgeOfAlgorithms/roostry/stargazers"><img src="https://badgen.net/github/stars/AgeOfAlgorithms/roostry?label=stars&color=d48b22" alt="Stars"></a>
   <a href="https://github.com/AgeOfAlgorithms/roostry/releases"><img src="https://badgen.net/github/release/AgeOfAlgorithms/roostry?label=release&color=1f5c4a" alt="Release"></a>
   <a href="https://github.com/AgeOfAlgorithms/roostry/actions/workflows/build.yml"><img src="https://github.com/AgeOfAlgorithms/roostry/actions/workflows/build.yml/badge.svg" alt="Build"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1f5c4a" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-182420" alt="Windows | Linux">
   <img src="https://img.shields.io/badge/python-3.12-2a6f97" alt="Python 3.12">
-  <img src="https://img.shields.io/badge/LLM%20calls-none-d48b22" alt="No LLM calls">
   <img src="https://img.shields.io/badge/runs-on%20127.0.0.1-182420" alt="Local only">
 </p>
 
