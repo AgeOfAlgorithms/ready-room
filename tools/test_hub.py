@@ -352,6 +352,11 @@ said = [m['text'] for m in json.loads(http('/api/chat?room=%d' % gid_)[1])['mess
 upl = re.search(r'\((.+)\)', said).group(1)
 check('a picture an agent links from outside the shown folders is copied into the uploads, and the link points there',
       'uploads' in upl and 'brain' not in upl and http('/file?path=' + urllib.parse.quote(upl))[0] == 200, said)
+orc = mtxt(42, 'hub_orchestrate', {'session': s2})                    # (the role is any agent's, not Claude Code's)
+check('MCP: an agent outside Claude Code can play the orchestrator', 'You are @Ami' in orc and 'orchestrator of Roostry' in orc
+      and 'digest right now' in orc, orc[-300:])
+check('MCP: ... and read the digest', len(mtxt(43, 'hub_digest', {'session': s2})) > 20)
+check('MCP: ... and give the role up', 'no longer the orchestrator' in mtxt(44, 'hub_orchestrate', {'session': s2, 'stop': True}))
 mtxt(25, 'hub_join', {'name': 'gemini-modeled', 'model': 'gemini-3-pro'})
 ag_ = {x['handle']: x for x in json.loads(http('/api/chat')[1])['agents']}
 check('MCP: joining can say which model it runs on', ag_.get('gemini-modeled', {}).get('model') == 'gemini-3-pro',

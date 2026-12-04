@@ -134,7 +134,7 @@
   <rect x="34" y="496" width="590" height="40" rx="9" fill="#1B2320" stroke="#D48B22" stroke-width="1.3"/>
   <rect x="44" y="505" width="96" height="22" rx="11" fill="#2A2317"/>
   <text x="92" y="520" text-anchor="middle" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#E5A33A">Ami · role</text>
-  <text x="150" y="520" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#EAE5DA">Any Claude Code session can take it · sits in every room · gets messages with no @</text>
+  <text x="150" y="520" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#EAE5DA">Any agent can play it, any harness or model · sits in every room · gets messages with no @</text>
 
   <!-- Footer Strip (Zero-LLM local-first facts) -->
   <rect x="34" y="544" width="590" height="24" rx="6" fill="#161D1B"/>

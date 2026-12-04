@@ -11,8 +11,8 @@ every session's hooks and settings point at it (the user renamed the app, README
 
 ## Decisions (the user's)
 
-- **No LLM API anywhere in the hub.** It is plain code. The orchestrator is an ordinary Claude Code session that
-  takes the role (`/orchestrate`).
+- **No LLM API anywhere in the hub.** It is plain code. The orchestrator is an ordinary agent session - any harness, any
+  model (the user, 2026-12-03: Roostry is model-agnostic) - that takes the role.
 - **Python** (the choice was left open): the hub waits on sockets and a database for a few dozen clients.
 - **One SQLite file** for everything, including the graph (an edge table) and full-text search (FTS5). No graph or
   vector database; `sqlite-vec` in the same file if keyword search ever falls short.
@@ -145,7 +145,8 @@ for a new one or go back to the placeholder.
 - **Overview**: the drawn graph (weights on the links, hover to trace, drag to pin), sessions, shared areas,
   overlaps, notices. **Library**: skills and who used them, files shared in chat, files several sessions use.
 - **The orchestrator is Ami**, a role with a fixed profile (name, description, picture: the user, 2026-12-03),
-  played by whichever Claude Code session ran `/orchestrate` (`orchestrate stop` gives it up). The holder goes by
+  played by whichever agent took it: `/orchestrate` in Claude Code, `hub.py orchestrate` from any shell, the
+  `hub_orchestrate` MCP tool (with `hub_digest` and `hub_skills` beside it); `orchestrate stop` gives it up. The holder goes by
   Ami, is put in every room (and every new one), and what it writes is stored as Ami's (author `orchestrator`). What
   the user writes in a room without an `@` pings Ami; while nobody holds the role it waits under the agent id
   `orchestrator` and moves to the next holder, with the old holder's unread `default` / `event` pings. Ami has its

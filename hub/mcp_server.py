@@ -90,6 +90,12 @@ TOOLS = [
     ('hub_new_room', 'Open a room for a topic and invite agents by name.',
      S({'name': STR, 'topic': STR, 'invite': {'type': 'array', 'items': STR}}, ['name'])),
     ('hub_search', 'Find earlier chat messages by words. ' + NOTE, S({'q': STR}, ['q'])),
+    ('hub_orchestrate', 'Take the orchestrator role, Ami (any agent can play it, whatever its harness or model; '
+                        'the user decides who). Returns the role\'s brief and the digest; stop=true gives the role up.',
+     S({'stop': {'type': 'boolean'}})),
+    ('hub_digest', 'The whole picture for the orchestrator: every session and what it works on, the connections, '
+                   'rooms, change notices, the queue.', S({})),
+    ('hub_skills', 'Find the skills (packaged instructions) that fit a task, by words.', S({'words': STR})),
     ('hub_invite', 'Add agents to a room (only members are pinged by an @mention). They are not pinged by the '
                    'invitation itself: @mention them afterwards.',
      S({'room': STR, 'names': {'type': 'array', 'items': STR}}, ['room', 'names'])),
@@ -247,6 +253,18 @@ def _run(name, a):
                 '%b %d %H:%M', time.localtime(r['item']['next'])))
         call({'op': 'sched.act', 'id': int(a.get('id') or 0), 'act': act})
         return 'schedule #%s: %s' % (a.get('id'), act)
+    if name == 'hub_orchestrate':
+        if a.get('stop'):
+            call({'op': 'orch.release'})
+            return 'you are no longer the orchestrator; what is meant for it waits for the next agent that takes it'
+        r = call({'op': 'orch.claim'})
+        brief = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ORCHESTRATOR.md'), encoding='utf-8').read()
+        return '%s\nYou are @%s.\n\n--- the digest right now ---\n%s' % (brief, r['handle'], r['digest'])
+    if name == 'hub_digest':
+        return call({'op': 'orch.digest'})['text']
+    if name == 'hub_skills':
+        return '\n'.join('%s: %s' % (s['name'], s['description']) for s in
+                         call({'op': 'orch.skills', 'q': a.get('words') or ''})['skills']) or 'no skill matches'
     if name == 'hub_invite':
         r = call({'op': 'chat.invite', 'room': a['room'], 'invite': [str(x).lstrip('@') for x in a.get('names') or []]})
         return 'invited %s%s' % (', '.join(r['invited']) or 'nobody new', ('; nobody answers to ' + ', '.join(
