@@ -61,6 +61,11 @@ One JSON line: `{"ok": true, "plans": [{"name": "5-hour limit", "used_pct": 42, 
 documented source says: no estimates shown as figures, and no credentials taken out of the harness without the
 user's yes. `as_of` says how old the figures are (a session log is only as fresh as its last turn).
 
+Optional: a plan's `resets_text` (the reset as the harness printed it, shown when `resets_at` can't be worked out),
+and `raw` (what the harness's own usage command printed, shown under "What it printed"). Prefer the harness's own
+usage command when it runs from outside **without a model turn** (check the turn count on every run and refuse the
+figures otherwise); the manifest's `usage_label` names that command for the Plan limits button ("Run <label>").
+
 ## Rules
 
 - `ROOSTRY_HUB_CLI` is the path of Roostry's `tools/hub.py` (set by the hub and by the test; in a build use

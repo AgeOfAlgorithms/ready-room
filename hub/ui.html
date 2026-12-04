@@ -210,6 +210,8 @@
         border: 1px solid var(--line); color: var(--dim); }
   ol.steps { margin: 8px 0 0; padding-left: 20px; } ol.steps li { margin-bottom: 6px; }
   .stepcheck { margin-top: 6px; color: var(--dim); }
+  details.printed { margin-top: 6px; } details.printed summary { cursor: pointer; color: var(--dim); font-size: calc(12px * var(--fs, 1)); }
+  details.printed pre { white-space: pre-wrap; font: calc(12px * var(--fs, 1))/1.45 Consolas, monospace; background: var(--bg); padding: 8px 10px; border-radius: 6px; margin: 6px 0 0; }
   .snip { background: var(--bg); border-radius: 8px; margin-top: 8px; overflow: hidden; }
   .snhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 10px; color: var(--dim);
             font-size: calc(12px * var(--fs, 1)); border-bottom: 1px solid var(--line); }
@@ -700,23 +702,39 @@ function resetsAt(ts) {
 }
 function agoAt(ts) { const m = Math.round((Date.now() - ts * 1000) / 60000);   // (a time stamp; ago() takes seconds)
   return m < 1 ? 'just now' : m < 90 ? m + ' min ago' : m < 48 * 60 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
+let usageData = null, usageBusy = {};
 async function loadUsage() {
   if (view !== 'queue' || document.hidden) return;
-  let r;
-  try { r = await (await fetch('/api/usage', {cache: 'no-store'})).json(); } catch (e) { return; }
-  const ok = r.usage.filter(u => u.ok), na = r.usage.filter(u => !u.ok);
-  put('limits', r.usage.map(u => [u.ok, (u.plans || []).map(p => Math.round(p.used_pct || 0)), u.as_of]).concat([Math.floor(Date.now() / 60000)]), () => [
-    ...ok.map(u => h('div', {class: 'meter'},
-      h('div', {class: 'top'}, h('span', {class: 'name'}, u.name)),
+  try { usageData = (await (await fetch('/api/usage', {cache: 'no-store'})).json()).usage; } catch (e) { return; }
+  drawUsage();
+}
+async function runUsage(harness) {                       // (the button: that harness's own usage command, now)
+  usageBusy[harness] = true; drawUsage();
+  try {
+    const fresh = (await (await fetch('/api/usage?harness=' + encodeURIComponent(harness), {cache: 'no-store'})).json()).usage;
+    usageData = (usageData || []).filter(u => u.harness !== harness).concat(fresh);
+  } catch (e) {}
+  delete usageBusy[harness]; drawUsage();
+}
+function drawUsage() {
+  const all = usageData || [], ok = all.filter(u => u.ok), na = all.filter(u => !u.ok);
+  const none = na.filter(u => /does not report usage/.test(u.error || '')), bad = na.filter(u => !none.includes(u));
+  const btn = u => h('button', Object.assign({class: 'x', title: u.label ? 'Run it now: ' + u.label : 'Ask again now', onclick: () => runUsage(u.harness)},
+    usageBusy[u.harness] ? {disabled: ''} : {}), usageBusy[u.harness] ? 'running…' : u.label ? 'Run ' + u.label : 'Check again');
+  const printed = u => u.raw ? h('details', {class: 'printed'}, h('summary', {}, 'What it printed'), h('pre', {}, u.raw)) : null;
+  put('limits', all.map(u => [u.harness, u.ok, (u.plans || []).map(p => Math.round(p.used_pct || 0)), u.as_of, !!usageBusy[u.harness]])
+      .concat([Math.floor(Date.now() / 60000)]), () => [
+    ...ok.sort((x, y) => x.name.localeCompare(y.name)).map(u => h('div', {class: 'meter'},
+      h('div', {class: 'top'}, h('span', {class: 'name'}, u.name), btn(u)),
       ...(u.plans || []).map(p => h('div', {class: 'plan' + ((p.used_pct || 0) >= 90 ? ' hot' : '')},
         h('div', {class: 'top'}, h('span', {}, p.name), h('span', {class: 'num'}, p.used_pct != null ? Math.round(p.used_pct) + ' % used' : '?')),
         h('div', {class: 'bar'}, h('i', {class: 'used', style: 'width:' + Math.min(100, p.used_pct || 0) + '%'})),
-        p.resets_at ? h('div', {class: 'foot num'}, resetsAt(p.resets_at)) : null)),
-      h('div', {class: 'foot', title: u.source || ''}, u.as_of ? 'as of ' + agoAt(u.as_of) + (u.source ? ' · ' + u.source : '') : (u.source || '')))),
-    ...na.filter(u => !/does not report usage/.test(u.error || '')).map(u => h('div', {class: 'na'}, h('b', {}, u.name), ': ' + (u.error || 'not available'))),
-    na.some(u => /does not report usage/.test(u.error || '')) ? h('div', {class: 'na'}, 'No usage source for: ' +
-      na.filter(u => /does not report usage/.test(u.error || '')).map(u => u.name).join(', ')) : null,
-    !r.usage.length ? h('div', {class: 'hint'}, 'No harness adapters found.') : null]);
+        p.resets_at ? h('div', {class: 'foot num'}, resetsAt(p.resets_at)) : p.resets_text ? h('div', {class: 'foot num'}, 'resets ' + p.resets_text) : null)),
+      h('div', {class: 'foot', title: u.source || ''}, u.as_of ? 'as of ' + agoAt(u.as_of) + (u.source ? ' · ' + u.source : '') : (u.source || '')),
+      printed(u))),
+    ...bad.map(u => h('div', {class: 'na'}, h('b', {}, u.name), ': ' + (u.error || 'not available'), ' ', btn(u), printed(u))),
+    none.length ? h('div', {class: 'na'}, 'No usage source for: ' + none.map(u => u.name).join(', ')) : null,
+    !all.length ? h('div', {class: 'hint'}, 'No harness adapters found.') : null]);
 }
 setInterval(loadUsage, 60000);
 

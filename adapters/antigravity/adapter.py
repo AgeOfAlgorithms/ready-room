@@ -133,12 +133,66 @@ def statusline():
     return ' · '.join(shown)
 
 
+def agy():
+    """the Antigravity CLI: on PATH, else where its installer puts it"""
+    found = shutil.which('agy')
+    if found:
+        return found
+    p = os.path.join(os.path.expanduser('~'), '.gemini', 'bin', 'agy.exe' if os.name == 'nt' else 'agy')
+    return p if os.path.exists(p) else None
+
+
+def iso_time(t):
+    import datetime
+    try:
+        v = datetime.datetime.fromisoformat(str(t).replace('Z', '+00:00')).timestamp()
+    except ValueError:
+        return None
+    return v if v > 86400 else None                            # (1970-01-01: a limit with nothing used)
+
+
+def usage_now():
+    """`agy usage --json`: the account's quota per model group, from the Antigravity CLI itself, without a model turn
+    (num_turns 0, checked on every run; seen 2026-12-04)"""
+    exe = agy()
+    if not exe:
+        return None
+    try:
+        r = subprocess.run([exe, 'usage', '--json'], capture_output=True, text=True, encoding='utf-8', errors='replace',
+                           timeout=40, **NOWINDOW)
+        d = json.loads(r.stdout)
+    except Exception as e:
+        return {'ok': False, 'error': 'agy usage did not answer (%s)' % type(e).__name__}
+    raw = str(d.get('response') or '')
+    if d.get('num_turns'):
+        return {'ok': False, 'error': 'agy usage took a model turn, so it is not used', 'raw': raw}
+    plans = []
+    for g in ((d.get('command') or {}).get('data') or {}).get('groups') or []:
+        for bk in g.get('buckets') or []:
+            if bk.get('remaining_fraction') is None:
+                continue
+            window = {'weekly': 'weekly', 'five_hour': '5-hour', '5h': '5-hour'}.get(str(bk.get('window')), str(bk.get('window') or ''))
+            plans.append({'name': '%s: %s' % (g.get('name') or '?', window or bk.get('name') or '?'),
+                          'used_pct': (1 - float(bk['remaining_fraction'])) * 100,
+                          'resets_at': iso_time(bk.get('reset_time'))})
+    if not plans:
+        return {'ok': False, 'error': 'agy usage printed no quota', 'raw': raw}
+    return {'ok': True, 'plans': plans, 'as_of': time.time(), 'source': 'agy usage (no model turn)', 'raw': raw}
+
+
 def usage():
+    now_ = usage_now()
+    if now_ and now_.get('ok'):
+        return now_
     try:
         st = json.load(open(STATE, encoding='utf-8'))
     except (OSError, ValueError):
-        return {'ok': False, 'error': 'not set up: the quota comes from the Antigravity CLI\'s status line '
-                '(adapter.py statusline-install, with the user\'s yes), then from a CLI session\'s next reply'}
+        if now_:
+            return now_
+        installed = LINE_MARK in ((cli_settings() or {}).get('statusLine') or {}).get('command', '')
+        return {'ok': False, 'error': ('no agy command found; the status line is set up but no terminal Antigravity '
+                                       'CLI session has replied since' if installed else
+                                       'no agy command found (the Antigravity CLI)')}
     plans = []
     for bucket, b in (st.get('quota') or {}).items():
         if b.get('disabled'):

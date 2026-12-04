@@ -161,11 +161,17 @@ class Wake:
         except Exception as e:
             return {'ok': False, 'error': 'adapter %s: %s' % (req['harness'], e)}
 
-    async def usage(self, max_age=60):
-        """the adapters' usage reports (kept for a minute: each one may read files or run a command)"""
-        now = time.time()
+    async def usage(self, max_age=300, harness=None):
+        """the adapters' usage reports (kept for 5 minutes: some run the harness's own usage command, which takes
+        seconds); harness: run just that one now (the Plan limits button) and keep it with the rest"""
+        loop, now = asyncio.get_running_loop(), time.time()
+        if harness:
+            fresh = await loop.run_in_executor(None, adapters.usage, self.dirs, harness)
+            if getattr(self, '_usage', None):
+                self._usage = (self._usage[0], [x for x in self._usage[1] if x['harness'] != harness] + fresh)
+            return fresh
         if not getattr(self, '_usage', None) or now - self._usage[0] > max_age:
-            self._usage = (now, await asyncio.get_running_loop().run_in_executor(None, adapters.usage, self.dirs))
+            self._usage = (now, await loop.run_in_executor(None, adapters.usage, self.dirs))
         return self._usage[1]
 
     def cfg(self):

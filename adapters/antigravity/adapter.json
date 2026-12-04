@@ -26,5 +26,6 @@
     "Leave that conversation open, and start the helper once only. After Antigravity restarts, start it again.",
     "Switch on \"Wake with nobody watching\"."
   ],
-  "check": "This row says \"helper connected now\", and the helper printed \"roostry bridge: listening for antigravity-client (agentapi found)\". A direct message to an idle Antigravity agent is answered within seconds."
+  "check": "This row says \"helper connected now\", and the helper printed \"roostry bridge: listening for antigravity-client (agentapi found)\". A direct message to an idle Antigravity agent is answered within seconds.",
+  "usage_label": "agy usage"
 }

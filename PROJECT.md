@@ -207,11 +207,13 @@ codex, cursor, claude-desktop. Cline, Continue, Gemini CLI, Windsurf: nothing do
 ## Usage (the user, 2026-12-04: how much of each plan's limit is used, and when it resets)
 
 An adapter's optional `usage` command reports plans `{name, used_pct, resets_at}` with `as_of` and `source`, or "not
-available" and why; `/api/usage` (cached a minute), `hub.py usage`, and Plan limits in the Queue view. Only
-documented local sources, no credentials: Claude Code - the status line's `rate_limits` (Roostry's status line keeps
-them; whether the VS Code panel runs status lines is undocumented and was not seen here); Codex - `rate_limits` in its
-session files; Antigravity - the Antigravity CLI's status line `quota` (installed into that CLI's own settings only with
-the user's yes); OpenCode - its own plan from its local server. Gemini CLI, Cline, Continue, Cursor, Windsurf: none.
+available" and why; `/api/usage` (cached 5 min; `?harness=` runs one now: the Plan limits "Run ..." button, the
+user's idea 2026-12-04), `hub.py usage`, and Plan limits in the Queue view. Sources, no credentials: Claude Code -
+`claude -p /usage` (its own /usage in print mode: num_turns 0, cost 0, checked each run; seen on 2.1.335; one probe
+through Git Bash had /usage rewritten into a path and cost a model turn, so it is run from Python, never a shell), the
+status line's `rate_limits` as a fallback (the status line never ran here: VS Code and the Antigravity app run none);
+Codex - `rate_limits` in its session files (its /status only inside Codex); Antigravity - `agy usage --json` (no
+turn), the CLI status line as a fallback; OpenCode - its own plan from its local server (this account: none). Gemini CLI, Cline, Continue, Cursor, Windsurf: none.
 
 ## Verified / not
 

@@ -42,5 +42,6 @@
   "check": "Send an idle session a direct message: it answers in Roostry within seconds. With the switch on, a closed session answers too, within about a minute.",
   "experimental": [
     "wake_closed"
-  ]
+  ],
+  "usage_label": "claude -p /usage"
 }

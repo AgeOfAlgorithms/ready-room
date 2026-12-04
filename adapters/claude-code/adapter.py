@@ -235,7 +235,70 @@ def statusline():
     return ' | '.join([x for x in [model, ' · '.join(shown)] if x])
 
 
+MONTHS = {m: i for i, m in enumerate(('jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov',
+                                       'dec'), 1)}
+
+
+def reset_time(text):
+    """'Dec 4, 9am (America/Halifax)' -> a timestamp (None if it cannot be read: the text is shown instead)"""
+    m = re.match(r'([A-Za-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*\(([^)]+)\)', text.strip(), re.I)
+    if not m:
+        return None
+    try:
+        import datetime
+        from zoneinfo import ZoneInfo
+        mon, day, hour, minute = MONTHS[m.group(1).lower()], int(m.group(2)), int(m.group(3)) % 12, int(m.group(4) or 0)
+        hour += 12 if m.group(5).lower() == 'pm' else 0
+        tz = ZoneInfo(m.group(6))
+        now = datetime.datetime.now(tz)
+        t = datetime.datetime(now.year, mon, day, hour, minute, tzinfo=tz)
+        if t < now - datetime.timedelta(days=2):                # (a reset early next year)
+            t = t.replace(year=now.year + 1)
+        return t.timestamp()
+    except Exception:
+        return None
+
+
+def usage_now():
+    """Claude Code's own /usage, run in print mode: it answers from the account's usage without a model turn
+    (num_turns 0, cost 0 - checked on every run; seen on 2.1.335). In an empty folder, without saving a session."""
+    import tempfile
+    exe = claude_bin()
+    if not exe:
+        return None
+    cwd = tempfile.mkdtemp(prefix='roostry-usage-')
+    try:
+        r = subprocess.run([exe, '-p', '/usage', '--output-format', 'json', '--no-session-persistence', '--model',
+                            'haiku'], cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace',
+                           timeout=60, env=dict(os.environ, ROOSTRY_NO_REWAKE='1'),
+                           **({'creationflags': 0x08000000} if os.name == 'nt' else {}))
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+    except Exception as e:
+        return {'ok': False, 'error': 'claude -p /usage did not answer (%s)' % type(e).__name__}
+    finally:
+        shutil.rmtree(cwd, ignore_errors=True)
+    raw = str(d.get('result') or '')
+    if d.get('num_turns') or d.get('total_cost_usd'):
+        return {'ok': False, 'error': 'this Claude Code answered /usage with a model turn, so it is not used', 'raw': raw}
+    plans = []
+    for line in raw.splitlines():
+        m = re.match(r'\s*(Current [^:]+):\s*(\d+(?:\.\d+)?)\s*% used(?:\s*\W+\s*resets\s+(.+))?\s*$', line)
+        if m:
+            text = (m.group(3) or '').strip()
+            name = m.group(1).replace('Current ', '')
+            name = '5-hour session' if name == 'session' else name[:1].upper() + name[1:]
+            plans.append({'name': name, 'used_pct': float(m.group(2)),
+                          'resets_at': reset_time(text) if text else None, 'resets_text': text or None})
+    if not plans:
+        return {'ok': False, 'error': 'claude -p /usage printed no plan limits (an API key, not a subscription?)',
+                'raw': raw}
+    return {'ok': True, 'plans': plans, 'as_of': time.time(), 'source': 'claude -p /usage (no model turn)', 'raw': raw}
+
+
 def usage():
+    now_ = usage_now()
+    if now_ and now_.get('ok'):
+        return now_
     try:
         st = json.load(open(STATE, encoding='utf-8'))
     except (OSError, ValueError):
@@ -244,8 +307,8 @@ def usage():
             return {'ok': False, 'error': 'Roostry\'s status line runs, but Claude Code gave it no plan limits (they come '
                     'only on Pro, Max and Ultra plans, after a session\'s first reply)'}
         except (OSError, ValueError):
-            return {'ok': False, 'error': 'no Claude Code session has run Roostry\'s status line yet (it gets the plan\'s '
-                    'limits; the VS Code panel may not run status lines, a terminal session does)'}
+            return now_ or {'ok': False, 'error': "no claude command found, and no Claude Code session has run "
+                            "Roostry's status line yet (a terminal session does)"}
     now, plans = time.time(), []
     for k, label in WINDOWS:
         w = st.get('rate_limits', {}).get(k)

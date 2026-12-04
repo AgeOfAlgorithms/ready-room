@@ -1247,7 +1247,8 @@ class Chat:
                                                 'X-Content-Type-Options': 'nosniff'})
 
         async def usage(req):                                   # (each harness: how much of its plan's limits is used)
-            return web.json_response({'usage': await self.waker.usage(0 if req.query.get('fresh') else 60)})
+            return web.json_response({'usage': await self.waker.usage(0 if req.query.get('fresh') else 300,
+                                                                       req.query.get('harness') or None)})
 
         async def wakes(req):                                   # (the last wake requests and what came of them)
             rows = self.db.execute('SELECT id, agent, harness, reason, created, done, ok, mode, error, via FROM wakes '
