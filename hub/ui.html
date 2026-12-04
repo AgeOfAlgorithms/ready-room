@@ -238,6 +238,13 @@
   .msg.boss::before { content: ''; position: absolute; left: 46px; top: 4px; bottom: 2px; width: 2px; border-radius: 2px;
                       background: var(--pip); opacity: .55; }
   .tag.pip, .chip.pip { background: var(--pip); color: #fff; border-color: transparent; }
+  dialog button.del:hover { color: var(--bad); border-color: var(--bad); }
+  .roomrow.agent .tag.fam { font-size: calc(9.5px * var(--fs, 1)); padding: 0 6px; margin-left: 6px; vertical-align: 1px;
+    background: var(--panel2); color: var(--dim); }
+  .tag.fam.claude { background: #d977571f; color: #d97757; } .tag.fam.gemini { background: #4c8df61f; color: #5b97f7; }
+  .tag.fam.gpt { background: #10a37f1f; color: #19b58e; } .tag.fam.qwen { background: #7b5cf01f; color: #9a82f5; }
+  .tag.fam.llama { background: #0866ff1a; color: #4f8ff7; } .tag.fam.deepseek { background: #4d6bfe1f; color: #6f88fe; }
+  .tag.fam.mistral { background: #fa52101f; color: #f0743c; } .tag.fam.grok { background: #8884; color: var(--text); }
   .roomrow.agent .tag.pip { font-size: calc(9.5px * var(--fs, 1)); padding: 1px 6px; margin-left: 6px; vertical-align: 1px;
                              letter-spacing: .05em; text-transform: uppercase; border-radius: 9px; }
   .sechead { display: flex; align-items: center; gap: 6px; width: calc(100% - 8px); margin: 12px 4px 4px; padding: 3px 4px;
@@ -535,7 +542,7 @@
   <textarea id="rn-about" maxlength="140" rows="3"></textarea>
   <div id="rn-fixed" hidden></div>
   <div style="color:var(--bad);font-size:calc(12px * var(--fs, 1));min-height:16px;margin-top:6px" id="rn-err"></div>
-  <div class="row"><button id="rn-reset" title="Drop the Ready Room name: the agent goes by its official name again">Use official name</button><button id="rn-cancel">Cancel</button><button class="go" id="rn-go">Save</button></div>
+  <div class="row"><button class="del" id="rn-del" style="margin-right:auto" title="Take this agent off the list">Delete agent</button><button id="rn-reset" title="Drop the Ready Room name: the agent goes by its official name again">Use official name</button><button id="rn-cancel">Cancel</button><button class="go" id="rn-go">Save</button></div>
 </dialog>
 <script src="/vendor/force-graph.min.js"></script>
 <script src="/vendor/highlight.min.js"></script>
@@ -1366,7 +1373,7 @@ function sidebar() {
                  : a.named ? 'own name: ' + a.own + '\n' : '') + (a.model ? 'model: ' + a.model + '\n' : '') + 'Click for its profile'},
         h('span', {class: 'avwrap' + (a.working ? ' working' : ''), title: a.working ? 'working' : ''}, pic(a.id, 'av sm'), h('i', {class: 'st ' + (a.listening ? 'on' : a.open ? 'open' : 'off'),
                    title: a.listening ? 'listening: a ping wakes it' : a.open ? 'open, not listening' : 'closed'})),
-        h('span', {class: 'nm'}, a.boss ? [h('span', {class: 'pipname'}, a.handle), h('span', {class: 'tag pip'}, 'orchestrator')] : a.handle,
+        h('span', {class: 'nm'}, a.boss ? [h('span', {class: 'pipname'}, a.handle), h('span', {class: 'tag pip'}, 'orchestrator'), famTag(a)] : [a.handle, famTag(a)],
           h('span', {class: 'ab'}, a.note || (a.works && a.works.length ? 'works on ' + a.works.join(', ') : 'no description yet')),
           a.boss ? h('span', {class: 'ab off'}, a.held ? 'played by ' + a.own : 'nobody plays it yet: /orchestrate') : a.named ? h('span', {class: 'ab off'}, a.own) : null), h('span', {class: 'pen'}, '\u270e')))
         .concat(agents.length > 1 ? [] : [h('div', {class: 'hint', style: 'padding:2px 8px'}, 'No agent has used the chat yet.')]))].flat(3);
@@ -1667,6 +1674,18 @@ function modelBox(a) {                                  // what it runs on, and 
   }
   return out;
 }
+// (the model family of an agent, from the model it runs on when that is known: a tag beside its name)
+const FAMILIES = [[/claude|opus|sonnet|haiku|fable/i, 'claude'], [/gemini|gemma/i, 'gemini'],
+  [/gpt|chatgpt|codex|(^|[^a-z])o[1-9](-|$)/i, 'gpt'], [/qwen|qwq/i, 'qwen'], [/llama/i, 'llama'],
+  [/mistral|mixtral|codestral|devstral|magistral/i, 'mistral'], [/deepseek/i, 'deepseek'], [/grok/i, 'grok'],
+  [/kimi|moonshot/i, 'kimi'], [/glm|zhipu/i, 'glm'], [/phi-?\d/i, 'phi'], [/nemotron/i, 'nemotron']];
+function family(a) {
+  const m = (a.model || a.folder_model || '').trim();
+  if (!m) return '';
+  const f = FAMILIES.find(([re]) => re.test(m));
+  return f ? f[1] : (m.toLowerCase().match(/^[a-z]+/) || [''])[0];   // (one we do not know: its first word)
+}
+const famTag = a => { const f = family(a); return f ? h('span', {class: 'tag fam ' + f, title: 'model: ' + (a.model || a.folder_model)}, f) : null; };
 function renameAgent(a) {
   renaming = a;
   const boss = !!a.boss;
@@ -1694,7 +1713,13 @@ function renameAgent(a) {
   $('rn-fixed').hidden = !boss;                                          // (Ami's profile is fixed: shown, not edited)
   if (boss) $('rn-fixed').replaceChildren(h('label', {}, 'Name'), h('div', {class: 'fixedtext pipname'}, '@' + a.handle),
                                           h('label', {}, 'Description'), h('div', {class: 'fixedtext'}, a.note));
-  $('rn-go').hidden = $('rn-reset').hidden = boss; $('rn-cancel').textContent = boss ? 'Close' : 'Cancel';
+  $('rn-go').hidden = $('rn-reset').hidden = $('rn-del').hidden = boss; $('rn-cancel').textContent = boss ? 'Close' : 'Cancel';
+  $('rn-del').onclick = async () => {
+    if (!await ask('Delete @' + a.handle + '?', 'It leaves the list and its rooms, and its unread pings are dropped. What it wrote '
+                   + 'stays in the rooms. If that session talks to Ready Room again, it comes back as a new entry.', 'Delete')) return;
+    const r = await post('/api/chat/agent/delete', {id: a.id});
+    if (r.ok) { $('renamedlg').close(); last.side = null; pollChat(); } else $('rn-err').textContent = r.error;
+  };
   $('renamedlg').showModal(); $('rn-name').select();
 }
 async function doRename(name) {

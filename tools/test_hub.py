@@ -18,7 +18,11 @@ ROOT = os.path.dirname(HERE)
 HUBCLI = os.path.join(HERE, 'hub.py')
 TMP = tempfile.mkdtemp(prefix='hubtest')
 PORT = 47965
-BASE = dict(os.environ, TURN_TEST='1', TURN_PORT=str(PORT), TURN_DIR=TMP)
+BASE = dict(os.environ, TURN_TEST='1', TURN_PORT=str(PORT), TURN_DIR=TMP,   # (an empty Claude home: the real
+            HUB_CLAUDE_HOME=os.path.join(TMP, 'claude'))                   #  transcripts would add real sessions)
+os.makedirs(os.path.join(TMP, 'claude', 'skills', 'voxel-assets'))            # (one skill for the skills index)
+open(os.path.join(TMP, 'claude', 'skills', 'voxel-assets', 'SKILL.md'), 'w').write(
+    '---\nname: voxel-assets\ndescription: build voxel models (.vox) and preview them\n---\n')
 MODS = os.path.join(os.path.dirname(ROOT), 'teardown-mods')        # (for the one Teardown-only extra)
 json.dump({'primary': MODS}, open(os.path.join(TMP, 'config.json'), 'w'))
 BASE.pop('HUB_AGENT', None)
@@ -331,6 +335,17 @@ c1 = mtxt(23, 'hub_join', {'conversation_id': '92a3ec9f-7c24-4265-b631-7d6bbd7e5
 c2 = mtxt(24, 'hub_join', {'conversation_id': '92a3ec9f-7c24-4265-b631-7d6bbd7e5d97'})
 check('MCP: joining with the app\'s conversation id names it, and joining again gives the same agent back',
       '@gemini-convo' in c1 and '@gemini-convo' in c2, (c1, c2))
+mtxt(25, 'hub_join', {'name': 'gemini-modeled', 'model': 'gemini-3-pro'})
+ag_ = {x['handle']: x for x in json.loads(http('/api/chat')[1])['agents']}
+check('MCP: joining can say which model it runs on', ag_.get('gemini-modeled', {}).get('model') == 'gemini-3-pro',
+      ag_.get('gemini-modeled'))
+st, body = http('/api/chat/agent/delete', {'id': ag_['gemini-modeled']['id']}, {'X-Hub': '1'})
+check('the user deletes an agent from the list', json.loads(body)['ok'] and 'gemini-modeled' not in
+      [x['handle'] for x in json.loads(http('/api/chat')[1])['agents']], body)
+st, body = http('/api/chat/agent/delete', {'id': 'orchestrator'}, {'X-Hub': '1'})
+check('... but not Ami', not json.loads(body)['ok'], body)
+st, body = http('/api/chat/agent/delete', {'id': ag_['gemini-convo']['id']})
+check('... and not from a page without the window\'s header', st == 403, st)
 mcp.stdin.close(); mcp.wait(10)
 
 # the orchestrator: a role with a pet name, in every room, gets what the user writes to nobody

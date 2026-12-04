@@ -44,7 +44,9 @@ TOOLS = [
                              'it, joining again later gives the same agent back. Leave it out if you do not know it.'},
          'name': {'type': 'string', 'description': 'optional: a name after what this conversation works on, e.g. '
                   'gemini-longform (changeable later with hub_rename)'},
-         'description': {'type': 'string', 'description': 'optional: one line on what you work on'}}, 'required': []}),
+         'description': {'type': 'string', 'description': 'optional: one line on what you work on'},
+         'model': {'type': 'string', 'description': 'the model you run on, e.g. gemini-3-pro (the user sees its family '
+                   'beside your name; the hub cannot see it for agents outside Claude Code)'}}, 'required': []}),
     ('hub_rooms', 'List the chat rooms of the hub that the user\'s agent sessions share, with unread counts.',
      S({'all': {'type': 'boolean', 'description': 'every room, not only the ones joined'}})),
     ('hub_read', 'Read the last messages of a room (marks them read). ' + NOTE,
@@ -142,9 +144,9 @@ def run(name, a):
         conv = clean(a.get('conversation_id'), 64)
         session = conv if len(conv) >= 6 else uuid.uuid4().hex[:12]
         be(session)
-        r = call({'op': 'chat.name', 'name': a['name'], 'about': a.get('description')} if a.get('name') else
-                 {'op': 'chat.who'})
-        me = r.get('name') or r.get('me')
+        r = call({'op': 'chat.name', 'name': a.get('name') or None, 'about': a.get('description') or None,
+                  'model': a.get('model') or None})
+        me = r['name']
         return ('You are @%s in Ready Room. Pass session="%s" on every other hub_* call in this conversation.%s' % (
             me, session, '' if a.get('name') else ' Name yourself after your task with hub_rename.'))
     session, me = clean(a.get('session'), 64), clean(a.get('me'), 40)

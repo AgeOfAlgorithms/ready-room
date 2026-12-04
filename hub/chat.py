@@ -518,6 +518,24 @@ class Chat:
         return bool(self.db.execute('SELECT 1 FROM kicked WHERE room=? AND agent=?',
                                     (room_id, self.kick_key(agent))).fetchone())
 
+    def delete_agent(self, agent):
+        """the user deletes an agent from the list: its entry, its seats in rooms and its unread pings go; what it
+        wrote stays in the rooms under its name. A session that talks to the hub again comes back as a new entry."""
+        if agent in ('user', 'system', BOSS):
+            return 'that one stays'
+        if agent == self.boss():
+            return 'this session plays %s: give the role up first (hub.py orchestrate stop)' % self.boss_name()
+        if not self.db.execute('SELECT 1 FROM agents WHERE agent=?', (agent,)).fetchone():
+            return 'no such agent'
+        for sql in ('DELETE FROM members WHERE agent=?', 'DELETE FROM inbox WHERE agent=?',
+                    'DELETE FROM kicked WHERE agent=?', 'DELETE FROM agents WHERE agent=?'):
+            self.db.execute(sql, (self.kick_key(agent) if 'kicked' in sql else agent,))
+        for fut in self.listeners.pop(agent, set()):
+            if not fut.done():
+                fut.set_result(False)
+        self.db.commit()
+        return None
+
     def kick(self, room_id, agent):
         """the user removes an agent from a room: out of it, its unread pings from it dropped, and it stays out until
         the user invites or mentions it again (it cannot post or join there itself; other agents' mentions skip it)"""
@@ -953,6 +971,13 @@ class Chat:
             err = self.kick(int(b['room']), agent) if agent else 'nobody answers to that name'
             return web.json_response({'ok': not err, 'error': err})
 
+        async def agent_delete(req):
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            err = self.delete_agent(str(b.get('id') or ''))
+            return web.json_response({'ok': not err, 'error': err})
+
         async def fav(req):
             if not guard(req):
                 return web.json_response({'ok': False}, status=403)
@@ -1021,6 +1046,7 @@ class Chat:
         return [web.get('/api/chat', poll), web.post('/api/chat/send', send), web.post('/api/chat/new', new), web.post('/api/chat/rename', rename), web.post('/api/chat/invite', invite), web.get('/api/avatar', picture), web.post('/api/avatar/ask', picture_ask),
                 web.post('/api/avatar/reset', picture_reset), web.post('/api/chat/fav', fav),
                 web.post('/api/chat/delete', delete), web.post('/api/chat/kick', kick),
+                web.post('/api/chat/agent/delete', agent_delete),
                 web.post('/api/chat/answer', answer), web.post('/api/chat/room', room_edit),
                 web.post('/api/upload', upload), web.get('/api/stat', stat), web.post('/api/reveal', reveal),
                 web.get('/api/chat/search', find), web.get('/file', file)]
