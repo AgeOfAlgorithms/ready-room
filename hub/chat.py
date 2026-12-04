@@ -586,6 +586,21 @@ class Chat:
             self.join(rid, x)
         return rid
 
+    def user_dm(self, agent):
+        """the user's direct-message room with one agent (made the first time): the two of them, no orchestrator"""
+        for (rid,) in self.db.execute("SELECT id FROM rooms WHERE kind='dm'").fetchall():
+            mem = {x for (x,) in self.db.execute('SELECT agent FROM members WHERE room=?', (rid,))}
+            if mem == {'user', agent}:
+                return rid
+        name = 'dm:' + self.handle(agent)
+        if self.room(name):
+            name += '-%d' % int(time.time())
+        rid = self.db.execute('INSERT INTO rooms (name, topic, kind, created, by) VALUES (?,?,?,?,?)',
+                              (name, '', 'dm', time.time(), 'user')).lastrowid
+        for x in ('user', agent):
+            self.join(rid, x)
+        return rid
+
     def rooms_for(self, agent, everything=False):
         out = []
         for rid, name, topic, kind in self.db.execute('SELECT id, name, topic, kind FROM rooms ORDER BY id'):
@@ -971,6 +986,20 @@ class Chat:
             err = self.kick(int(b['room']), agent) if agent else 'nobody answers to that name'
             return web.json_response({'ok': not err, 'error': err})
 
+        async def quick(req):                                   # (the user's quick message from an agent's profile)
+            if not guard(req):
+                return web.json_response({'ok': False}, status=403)
+            b = await req.json()
+            agent = str(b.get('id') or '')
+            agent = self.boss() if agent == BOSS else agent
+            text = str(b.get('text') or '').strip()
+            if not text or agent in ('user', 'system', BOSS) or not self.db.execute(
+                    'SELECT 1 FROM agents WHERE agent=?', (agent,)).fetchone():
+                return web.json_response({'ok': False, 'error': 'nobody to send it to' if text else 'nothing to send'})
+            rid = self.user_dm(agent)
+            mid, pinged, _ = self.post('user', rid, text)
+            return web.json_response({'ok': True, 'room': rid, 'id': mid, 'pinged': pinged})
+
         async def agent_delete(req):
             if not guard(req):
                 return web.json_response({'ok': False}, status=403)
@@ -1046,7 +1075,7 @@ class Chat:
         return [web.get('/api/chat', poll), web.post('/api/chat/send', send), web.post('/api/chat/new', new), web.post('/api/chat/rename', rename), web.post('/api/chat/invite', invite), web.get('/api/avatar', picture), web.post('/api/avatar/ask', picture_ask),
                 web.post('/api/avatar/reset', picture_reset), web.post('/api/chat/fav', fav),
                 web.post('/api/chat/delete', delete), web.post('/api/chat/kick', kick),
-                web.post('/api/chat/agent/delete', agent_delete),
+                web.post('/api/chat/agent/delete', agent_delete), web.post('/api/chat/quick', quick),
                 web.post('/api/chat/answer', answer), web.post('/api/chat/room', room_edit),
                 web.post('/api/upload', upload), web.get('/api/stat', stat), web.post('/api/reveal', reveal),
                 web.get('/api/chat/search', find), web.get('/file', file)]

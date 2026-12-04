@@ -346,6 +346,16 @@ st, body = http('/api/chat/agent/delete', {'id': 'orchestrator'}, {'X-Hub': '1'}
 check('... but not Ami', not json.loads(body)['ok'], body)
 st, body = http('/api/chat/agent/delete', {'id': ag_['gemini-convo']['id']})
 check('... and not from a page without the window\'s header', st == 403, st)
+gc = ag_['gemini-convo']['id']
+q1 = json.loads(http('/api/chat/quick', {'id': gc, 'text': 'quick one from the profile'}, {'X-Hub': '1'})[1])
+q2 = json.loads(http('/api/chat/quick', {'id': gc, 'text': 'and a second'}, {'X-Hub': '1'})[1])
+qroom = next((x for x in json.loads(http('/api/chat')[1])['rooms'] if x['id'] == q1.get('room')), {})
+check('a quick message opens a direct message with the agent and pings it', q1.get('ok') and q1.get('pinged') == ['gemini-convo']
+      and qroom.get('kind') == 'dm', (q1, qroom))
+check('... with just the user and the agent: no orchestrator', sorted(qroom.get('members') or []) == ['gemini-convo', 'user'], qroom)
+check('... and the next one goes into the same conversation', q2.get('room') == q1.get('room'), q2)
+check('a quick message from a page without the window\'s header is refused',
+      http('/api/chat/quick', {'id': gc, 'text': 'x'})[0] == 403)
 mcp.stdin.close(); mcp.wait(10)
 
 # the orchestrator: a role with a pet name, in every room, gets what the user writes to nobody

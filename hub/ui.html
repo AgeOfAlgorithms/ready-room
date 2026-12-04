@@ -239,12 +239,20 @@
                       background: var(--pip); opacity: .55; }
   .tag.pip, .chip.pip { background: var(--pip); color: #fff; border-color: transparent; }
   dialog button.del:hover { color: var(--bad); border-color: var(--bad); }
-  .roomrow.agent .tag.fam { font-size: calc(9.5px * var(--fs, 1)); padding: 0 6px; margin-left: 6px; vertical-align: 1px;
-    background: var(--panel2); color: var(--dim); }
-  .tag.fam.claude { background: #d977571f; color: #d97757; } .tag.fam.gemini { background: #4c8df61f; color: #5b97f7; }
-  .tag.fam.gpt { background: #10a37f1f; color: #19b58e; } .tag.fam.qwen { background: #7b5cf01f; color: #9a82f5; }
-  .tag.fam.llama { background: #0866ff1a; color: #4f8ff7; } .tag.fam.deepseek { background: #4d6bfe1f; color: #6f88fe; }
-  .tag.fam.mistral { background: #fa52101f; color: #f0743c; } .tag.fam.grok { background: #8884; color: var(--text); }
+  dialog .quick { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  dialog .quick label { margin-top: 0; }
+  dialog .qrow { display: flex; gap: 8px; align-items: stretch; }
+  dialog .qrow textarea { flex: 1; resize: vertical; min-height: 44px; }
+  dialog .qnote { font-size: calc(11.5px * var(--fs, 1)); margin-top: 4px; min-height: 15px; }
+  dialog .qnote a { color: var(--acc); cursor: pointer; }
+  /* model families: solid pills, one clearly different hue each, all dark enough for white text in every theme */
+  .roomrow.agent .tag.fam { font-size: calc(9.5px * var(--fs, 1)); padding: 1px 7px; margin-left: 6px; vertical-align: 1px;
+    font-weight: 650; letter-spacing: .02em; }
+  .tag.fam { color: #fff; background: #5b6170; }       /* (less specific than each family's colour below, so those win) */
+  .tag.fam.claude { background: #b8532f; }  .tag.fam.gemini { background: #2a63d4; }  .tag.fam.gpt { background: #0f7d5c; }
+  .tag.fam.qwen { background: #6a3fd6; }    .tag.fam.llama { background: #0e6f8a; }   .tag.fam.deepseek { background: #3d3fb8; }
+  .tag.fam.mistral { background: #b45309; } .tag.fam.grok { background: #3a3a40; }    .tag.fam.kimi { background: #a3195b; }
+  .tag.fam.glm { background: #1f5f99; }     .tag.fam.phi { background: #4b6b14; }     .tag.fam.nemotron { background: #4d7a0f; }
   .roomrow.agent .tag.pip { font-size: calc(9.5px * var(--fs, 1)); padding: 1px 6px; margin-left: 6px; vertical-align: 1px;
                              letter-spacing: .05em; text-transform: uppercase; border-radius: 9px; }
   .sechead { display: flex; align-items: center; gap: 6px; width: calc(100% - 8px); margin: 12px 4px 4px; padding: 3px 4px;
@@ -541,6 +549,11 @@
   <label for="rn-about">Short description (one line on what it works on)</label>
   <textarea id="rn-about" maxlength="140" rows="3"></textarea>
   <div id="rn-fixed" hidden></div>
+  <div class="quick">
+    <label for="rn-quick" id="rn-quick-label">Quick message</label>
+    <div class="qrow"><textarea id="rn-quick" rows="2" maxlength="4000" placeholder="A direct message to this agent (Enter sends, Shift+Enter: new line)"></textarea><button class="go" id="rn-send">Send</button></div>
+    <div class="dim qnote" id="rn-sent"></div>
+  </div>
   <div style="color:var(--bad);font-size:calc(12px * var(--fs, 1));min-height:16px;margin-top:6px" id="rn-err"></div>
   <div class="row"><button class="del" id="rn-del" style="margin-right:auto" title="Take this agent off the list">Delete agent</button><button id="rn-reset" title="Drop the Ready Room name: the agent goes by its official name again">Use official name</button><button id="rn-cancel">Cancel</button><button class="go" id="rn-go">Save</button></div>
 </dialog>
@@ -1720,7 +1733,25 @@ function renameAgent(a) {
     const r = await post('/api/chat/agent/delete', {id: a.id});
     if (r.ok) { $('renamedlg').close(); last.side = null; pollChat(); } else $('rn-err').textContent = r.error;
   };
-  $('renamedlg').showModal(); $('rn-name').select();
+  const canQuick = !boss || a.held;                                       // (a direct message: just the user and the agent)
+  document.querySelector('#renamedlg .quick').hidden = !canQuick;
+  $('rn-quick-label').textContent = 'Quick message to @' + a.handle;
+  $('rn-quick').value = ''; $('rn-sent').replaceChildren();
+  const send = async () => {
+    const text = $('rn-quick').value.trim();
+    if (!text) { $('rn-quick').focus(); return; }
+    $('rn-send').disabled = true;
+    const r = await post('/api/chat/quick', {id: a.id, text}).catch(() => ({ok: false, error: 'the hub did not answer'}));
+    $('rn-send').disabled = false;
+    if (!r.ok) { $('rn-sent').textContent = r.error || 'not sent'; return; }
+    $('rn-quick').value = '';
+    $('rn-sent').replaceChildren('Sent in your direct messages with @' + a.handle + ' · ',
+      h('a', {onclick: () => { $('renamedlg').close(); setView('chat'); openRoom(r.room); }}, 'open the conversation'));
+    last.side = null; pollChat();
+  };
+  $('rn-send').onclick = send;
+  $('rn-quick').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
+  $('renamedlg').showModal(); boss ? $('rn-quick').focus() : $('rn-name').select();
 }
 async function doRename(name) {
   const r = await (await fetch('/api/chat/rename', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Hub': '1'},
