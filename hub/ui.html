@@ -583,6 +583,8 @@
   <div class="dim" style="font-size:calc(11px * var(--fs, 1));margin-top:4px" id="rn-own-hint"></div>
   <label>Model</label>
   <div id="rn-model"></div>
+  <label>Waking it</label>
+  <div class="dim" style="font-size:calc(12.5px * var(--fs, 1))" id="rn-wake"></div>
   <label for="rn-name">Name in Roostry (what everyone sees and mentions; letters, digits, - _ .)</label>
   <input type="text" id="rn-name" maxlength="32">
   <label for="rn-about">Short description (one line on what it works on)</label>
@@ -1769,12 +1771,25 @@ function family(a) {
   return f ? f[1] : (m.toLowerCase().match(/^[a-z]+/) || [''])[0];   // (one we do not know: its first word)
 }
 const famTag = a => { const f = family(a); return f ? h('span', {class: 'tag fam ' + f, title: 'model: ' + (a.model || a.folder_model)}, f) : null; };
+// (what a ping does when the agent is not listening: what its harness adapter can do - adapters/*/adapter.json)
+function wakeText(a) {
+  const w = a.wake || [], hn = a.harness ? ' (' + a.harness + ')' : '';
+  const closed = w.includes('wake_closed') ? ' Closed, its adapter wakes it too.' :
+    w.includes('open_prefilled') ? ' Closed, a notification offers to open it with the message filled in.' : ' Closed, a notification tells you.';
+  const now = a.listening ? 'Listening now: a ping reaches it at once. ' : '';
+  if (w.includes('arm')) return now + 'Woken by itself' + hn + ': it arms a listener after every turn.' + closed;
+  if (w.includes('wake_open')) return now + 'Its adapter wakes it while it is open' + hn + '.' + closed;
+  if (w.includes('wake_closed')) return now + 'Its adapter wakes it, open or closed' + hn + '.';
+  if (w.includes('open_prefilled')) return now + 'Not woken automatically' + hn + ': a notification offers to open it with the message filled in.';
+  return now + 'Notification only' + (a.harness ? ': no adapter for ' + a.harness + ' yet' : ': its harness is not known') + '. It sees the message at its next turn.';
+}
 function renameAgent(a) {
   renaming = a;
   const boss = !!a.boss;
   $('rn-title').replaceChildren(boss ? h('span', {class: 'pipname'}, a.handle) : a.handle, boss ? ' \u2014 the orchestrator' : '');
   if (!boss) $('rn-title').textContent = 'Name and description of ' + a.handle;
   $('rn-model').replaceChildren(...modelBox(a));
+  $('rn-wake').textContent = wakeText(a);
   $('rn-about').value = a.note || '';
   const ext = a.kind === 'external';
   $('rn-own-label').textContent = boss ? 'Played by' : ext ? 'Official agent name' : 'Official session name';

@@ -34,6 +34,20 @@ A, B, C = 'aaaaaaaa-test', 'bbbbbbbb-test', 'cccccccc-test'
 fails = []
 
 
+def stop_test_hub():
+    """the throwaway hub goes with the test, also when the test crashes (a hub left on the test port would answer
+    the next run with this run's data)"""
+    try:
+        pid = open(os.path.join(TMP, 'hub.log')).read().split('pid ')[1].split()[0].strip(',')
+        subprocess.run(['taskkill', '/F', '/PID', pid] if os.name == 'nt' else ['kill', pid], capture_output=True)
+    except (OSError, IndexError):
+        pass
+
+
+import atexit  # noqa: E402
+atexit.register(stop_test_hub)
+
+
 def check(name, ok, detail=''):
     print(('ok    ' if ok else 'FAIL  ') + name + (' - ' + str(detail)[:600] if detail and not ok else ''), flush=True)
     if not ok:
@@ -741,7 +755,7 @@ check('a ping for a Claude Code session nobody listens for makes a wake request,
 hub(A, 'dm', 'kkkkkkkk', 'and again')
 time.sleep(5)
 check('... and not again within the cooldown', len(wakes()) == n0 + 1, wakes()[:2])
-adapter_out = subprocess.run([PY, os.path.join(ROOT, 'adapters', 'claude_code.py')], input=json.dumps(
+adapter_out = subprocess.run([PY, os.path.join(ROOT, 'adapters', 'claude-code', 'adapter.py'), 'wake'], input=json.dumps(
     {'session': 'abc-123', 'sender': 'user', 'room': 'general'}), capture_output=True, text=True, timeout=30).stdout
 check('the Claude Code adapter answers with the link that opens the session with the message filled in',
       json.loads(adapter_out)['open'].startswith('vscode://anthropic.claude-code/open?session=abc-123&prompt=New%20messages'),
@@ -783,8 +797,5 @@ time.sleep(5)
 check('an agent that listens needs no wake request', len(wakes()) == n1, wakes()[:1])
 lis3.kill()
 
-log = open(os.path.join(TMP, 'hub.log')).read()
-pid = log.split('pid ')[1].split()[0].strip(',')
-subprocess.run(['taskkill', '/F', '/PID', pid], capture_output=True)
 print('\n%s' % ('ALL OK' if not fails else 'FAILED: ' + ', '.join(fails)))
 sys.exit(1 if fails else 0)

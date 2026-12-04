@@ -13,6 +13,8 @@ import time
 
 from aiohttp import web
 
+import adapters
+
 def yaml_with_hub(text, e):
     """Continue's config.yaml with the hub in its mcpServers list (stdlib only, so by text): an earlier hub item is
     replaced, the list's own indentation is kept, the rest of the file is left as it was"""
@@ -49,18 +51,13 @@ OLD_THEMES = {'paper': 'pressroom', 'deck': 'brass-dark', 'dark': 'midnight', 'l
 #  user found Paper & Ink too close to Pressroom and Flight Deck to Brass & Carbon Night, 2026-12-03)
 EVENTS = (('SessionStart', 'start'), ('UserPromptSubmit', 'prompt'), ('Stop', 'stop'))
 MARK = 'hub_hook.py'
-REWAKE = 'listen --rewake'          # (the fourth hook: at every turn end it arms a listener that wakes the idle session -
-#  an asyncRewake Stop hook; the user, 2026-12-03: in every joined folder)
-
-
-def ours(h):
-    c = h.get('command') or ''
-    return MARK in c or REWAKE in c
 
 
 class Folders:
     def __init__(self, hub, root, data):
         self.hub, self.root = hub, root
+        self.adapter_dirs = adapters.roots(root, data)     # (harness adapters add their own pieces to a joined folder:
+                                                           #  Claude Code's rewake hook - adapters/*/adapter.json)
         self.cfg_path = os.path.join(data, 'config.json')
 
     def ui(self):
@@ -84,42 +81,22 @@ class Folders:
             return '"%s" hook %s' % (os.environ['ROOSTRY_EXE'].replace(os.sep, '/'), arg)
         return 'python "%s" %s' % (os.path.join(self.root, 'tools', 'hub_hook.py').replace(os.sep, '/'), arg)
 
-    def rewake_cmd(self):
-        if os.environ.get('ROOSTRY_EXE'):
-            return '"%s" hub listen --rewake --minutes 1400' % os.environ['ROOSTRY_EXE'].replace(os.sep, '/')
-        return 'python "%s" listen --rewake --minutes 1400' % os.path.join(self.root, 'tools', 'hub.py').replace(os.sep, '/')
-
     def ensure_hooks(self, cur):
-        """the hub's hooks in a settings dict: the three hub_hook.py ones and the rewake one; -> whether it changed"""
+        """the three hub_hook.py hooks in a settings dict; -> whether it changed"""
         hooks, changed = cur.setdefault('hooks', {}), False
         for ev, arg in EVENTS:
             groups = hooks.setdefault(ev, [])
             if not any(MARK in (h.get('command') or '') for g in groups for h in g.get('hooks', [])):
                 groups.append({'hooks': [{'type': 'command', 'command': self.hook_cmd(arg), 'timeout': 5}]})
                 changed = True
-        stop = hooks.setdefault('Stop', [])
-        want = {'type': 'command', 'command': self.rewake_cmd(), 'asyncRewake': True, 'timeout': 86400}
-        have = [h for g in stop for h in g.get('hooks', []) if REWAKE in (h.get('command') or '')]
-        if have != [want]:
-            for g in stop:
-                g['hooks'] = [h for h in g.get('hooks', []) if REWAKE not in (h.get('command') or '')]
-            stop[:] = [g for g in stop if g.get('hooks')]
-            stop.append({'hooks': [want]})
-            changed = True
         return changed
 
-    def upgrade(self):
-        """folders that joined before a hook was added get it (at the hub's start)"""
+    def upgrade(self, log=print):
+        """folders that joined before an adapter's piece existed get it (at the hub's start; each install is
+        idempotent)"""
         for folder in self.cfg().get('folders', []):
-            f = os.path.join(folder, '.claude', 'settings.local.json')
-            if not os.path.exists(f) or not self.has_hooks(f):
-                continue
-            try:
-                cur = json.load(open(f, encoding='utf-8'))
-                if self.ensure_hooks(cur):
-                    json.dump(cur, open(f, 'w', encoding='utf-8'), indent=2)
-            except (OSError, ValueError):
-                pass
+            if self.has_hooks(os.path.join(folder, '.claude', 'settings.local.json')):
+                adapters.run_all(self.adapter_dirs, 'install', folder, log)
 
     @staticmethod
     def has_hooks(settings_file):
@@ -147,6 +124,7 @@ class Folders:
                 return None, 'its .claude/settings.local.json is not valid JSON; fix that first'
             self.ensure_hooks(cur)
             json.dump(cur, open(f, 'w', encoding='utf-8'), indent=2)
+            adapters.run_all(self.adapter_dirs, 'install', folder)
             ex = os.path.join(folder, '.git', 'info', 'exclude')
             if os.path.isdir(os.path.dirname(ex)):
                 have = open(ex, encoding='utf-8').read() if os.path.exists(ex) else ''
@@ -169,11 +147,12 @@ class Folders:
     def remove(self, folder):
         folder = os.path.abspath(folder)
         f = os.path.join(folder, '.claude', 'settings.local.json')
+        adapters.run_all(self.adapter_dirs, 'remove', folder)
         try:
             cur = json.load(open(f, encoding='utf-8'))
             for ev, _ in EVENTS:
                 groups = [g for g in cur.get('hooks', {}).get(ev, [])
-                          if not any(ours(h) for h in g.get('hooks', []))]
+                          if not any(MARK in (h.get('command') or '') for h in g.get('hooks', []))]
                 if groups:
                     cur['hooks'][ev] = groups
                 else:

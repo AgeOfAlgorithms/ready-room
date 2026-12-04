@@ -1,6 +1,0 @@
-{
-  "harness": "claude-code",
-  "can": ["arm", "open_prefilled"],
-  "run": ["{python}", "{dir}/claude_code.py"],
-  "about": "Open sessions keep a listener armed with an asyncRewake Stop hook (hub.py listen --rewake), so the hub rarely needs this. For a session that is closed or not armed it gives the link that opens it in VS Code with the message filled in (not sent): the notification offers it."
-}

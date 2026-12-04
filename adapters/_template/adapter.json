@@ -1,0 +1,9 @@
+{
+  "harness": "my-harness",
+  "match": [],
+  "kind": "push",
+  "can": ["wake_closed"],
+  "run": ["{python}", "{dir}/adapter.py", "wake"],
+  "seen": "nothing yet",
+  "docs": "where the harness documents what this adapter uses"
+}

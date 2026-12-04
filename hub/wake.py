@@ -7,14 +7,13 @@ connected, the core writes one wake request and hands it to that agent's harness
      last_seen}
 
 `harness` is only the label the agent's identity carries ('claude-code' for the Claude Code hooks, the MCP client's
-own name for the others). Adapters live outside the core:
+own name for the others). Adapters live outside the core, one folder each (adapters.py finds them; the contract is
+adapters/ADAPTERS.md):
 
-  push  adapters/<harness>.json = {"harness": ..., "can": [...], "run": [command...]} in the repository's adapters/
-        folder or the data folder's. The core runs the command ("{python}" = this Python, "{dir}" = the adapter's
-        folder; a build runs a Python script with its own command) with the request as JSON on stdin and reads its last line: {"ok": bool, "mode": ..., "error": ...,
-        "open": "<link that opens the session with the message filled in>"}.
-  pull  a bridge the harness itself has to launch (the Antigravity sidecar) connects with `hub.py wake-listen
-        --harness <name> --can a,b`, gets the requests as JSON lines and answers each with `hub.py wake-ack`.
+  push  the core runs the manifest's `run` command with the request as JSON on stdin and reads its last line:
+        {"ok": bool, "mode": ..., "error": ..., "open": "<link that opens the session with the message filled in>"}.
+  pull  a bridge the harness itself has to launch connects with `hub.py wake-listen --harness <name> --can a,b`, gets
+        the requests as JSON lines and answers each with `hub.py wake-ack`.
 
 `can`: arm (keeps a listener armed: wakes are rare), wake_open, wake_closed, open_prefilled.
 
@@ -27,9 +26,10 @@ import asyncio
 import json
 import os
 import subprocess
-import sys
 import time
 import urllib.parse
+
+import adapters
 
 DELAY = 3.0             # (a listener that is just re-arming - after a hub restart, a hook between turns - gets this long)
 ACK_SECS = 10.0
@@ -42,7 +42,7 @@ PS_APP_ID = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\po
 class Wake:
     def __init__(self, chat, root, data, http_port, log=print):
         self.chat, self.db, self.log = chat, chat.db, log
-        self.dirs = [os.path.join(root, 'adapters'), os.path.join(data, 'adapters')]
+        self.dirs = adapters.roots(root, data)
         self.http_port = http_port
         self.pending = {}                    # agent -> wake id still inside its DELAY (later pings join it)
         self.last = {}                       # agent -> when it was last woken (the cooldown)
@@ -125,7 +125,8 @@ class Wake:
             self.notify(req, res.get('open') if ok else None)
 
     async def to_adapter(self, req):
-        subs = [s for s in self.subs.get(req['harness'], []) if s]
+        spec = adapters.find(self.dirs, req['harness'])
+        subs = list(self.subs.get(req['harness'], [])) or (list(self.subs.get(spec['harness'], [])) if spec else [])
         if subs:                                                       # (pull: a connected bridge)
             fut = asyncio.get_running_loop().create_future()
             self.acks[req['wake_id']] = fut
@@ -137,14 +138,10 @@ class Wake:
                 return {'ok': False, 'error': 'no answer from the %s adapter within %ds' % (req['harness'], ACK_SECS)}
             finally:
                 self.acks.pop(req['wake_id'], None)
-        spec = self.adapter(req['harness'])
-        if not spec:
-            return {'ok': False, 'error': 'no adapter for %r' % req['harness']}
-        exe = os.environ.get('ROOSTRY_EXE')                            # (a build: its own command runs the script)
-        cmd = []
-        for x in spec.get('run', []):
-            cmd += [exe, 'run'] if x == '{python}' and exe else [str(x).replace('{python}', sys.executable)
-                                                                   .replace('{dir}', spec['_dir'])]
+        spec = adapters.find(self.dirs, req['harness'])
+        cmd = adapters.command(spec, 'run') if spec else []
+        if not cmd:
+            return {'ok': False, 'error': ('no connected adapter for %r' if spec else 'no adapter for %r') % req['harness']}
         try:
             p = await asyncio.create_subprocess_exec(*cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                                      stderr=subprocess.PIPE, cwd=spec['_dir'],
@@ -155,19 +152,16 @@ class Wake:
         except Exception as e:
             return {'ok': False, 'error': 'adapter %s: %s' % (req['harness'], e)}
 
-    def adapter(self, harness):
-        if not harness:
-            return None
-        for d in self.dirs:
-            f = os.path.join(d, os.path.basename(harness) + '.json')
-            if os.path.isfile(f):
-                try:
-                    spec = json.load(open(f, encoding='utf-8'))
-                except (OSError, ValueError):
-                    continue
-                spec['_dir'] = d
-                return spec
-        return None
+    def can(self, harness):
+        """what waking an agent of this harness can do (the window shows it): a connected pull adapter's own word,
+        else the manifest's; [] = notification only"""
+        subs = self.subs.get(harness) or []
+        spec = adapters.find(self.dirs, harness)
+        if not subs and spec:
+            subs = self.subs.get(spec['harness']) or []
+        if subs:
+            return sorted({c for _, cn in subs for c in cn}), True
+        return list((spec or {}).get('can') or []) if spec and spec.get('kind', 'push') == 'push' else [], False
 
     def finish(self, wid, ok, mode, error=None):
         self.db.execute('UPDATE wakes SET done=?, ok=?, mode=?, error=? WHERE id=?',

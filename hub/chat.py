@@ -351,6 +351,7 @@ class Chat:
     def agents(self):
         now, names, holder = time.time(), self.hub.names(), self.boss()
         folders = getattr(self.hub, 'folders', None)
+        waker = getattr(self, 'waker', None)
         out, boss = [], None
         for agent, own, alias, kind, last, about, model, cwd, harness in self.db.execute(
                 'SELECT agent, handle, alias, kind, last, about, model, cwd, harness FROM agents WHERE last > ? '
@@ -363,7 +364,8 @@ class Chat:
                  'works': self.hub.orch.projects_of(agent)[:3] if getattr(self.hub, 'orch', None) else [],
                  'open': kind != 'claude' or agent[:8] in names,
                  'listening': bool(self.listeners.get(agent)), 'model': model or '', 'working': self.working(agent),
-                 'harness': harness or ('claude-code' if kind == 'claude' else ''), 'folder': folder, 'folder_model': folders.model_of(folder) if folder else None}
+                 'harness': harness or ('claude-code' if kind == 'claude' else ''), 'folder': folder,
+                 'wake': waker.can(harness or ('claude-code' if kind == 'claude' else ''))[0] if waker else [], 'folder_model': folders.model_of(folder) if folder else None}
             if agent == holder:
                 boss = a
             else:

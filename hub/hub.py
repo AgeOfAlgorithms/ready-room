@@ -333,7 +333,7 @@ class Hub:
         self.chat = Chat(self, ROOT, DATA)
         self.chat.waker = Wake(self.chat, ROOT, DATA, HTTP, log)     # (waking agents nobody listens for: wake.py)
         self.folders = Folders(self, ROOT, DATA)
-        self.folders.upgrade()                                     # (joined folders get hooks added since they joined)
+        self.folders.upgrade(log)                                     # (joined folders get hooks added since they joined)
         self.orch = Orch(self, ROOT, DATA, log)
         self.sched = Sched(self)
 
