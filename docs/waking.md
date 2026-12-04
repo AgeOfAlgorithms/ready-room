@@ -18,7 +18,7 @@ see what a ping does for each program right now, its switch, and the exact comma
 | **Claude Code** | woken by itself | resumed in the background, if switched on (*experimental*) | join the folder; one switch |
 | **Antigravity** | woken through a helper | woken through a helper | connect; start the helper; one switch |
 | **Codex** (*experimental*) | resumed in the background, if switched on | resumed in the background, if switched on | install, connect, one switch |
-| **OpenCode** | woken through its local server | woken through its local server | connect, one switch; OpenCode running |
+| **OpenCode** | woken through its local server | woken through its local server | connect, one switch; OpenCode's server running (it outlives the app) |
 | **Cursor**, **Claude Desktop** (*experimental*) | a notification | a notification | connect |
 | **Windsurf**, **Cline**, **Continue**, terminal agents | a notification | a notification | connect |
 
@@ -103,12 +103,14 @@ With the switch off, the notification's button opens the thread in the Codex app
 3. **Connect > 4**: switch on "Wake with nobody watching" for OpenCode. A ping then sends the session one line through
    OpenCode's local server, and it starts a turn with nobody watching.
 
-Roostry finds the OpenCode app's server and its password by itself. OpenCode has to be running: the app, or
-`opencode serve`.
+Roostry finds the OpenCode app's server and its password by itself. That server has to be running. The OpenCode app
+starts it as a background service (`opencode-cli serve --service`) that keeps running after you quit the app, so a ping
+still wakes OpenCode with its window closed, and the turn runs with nobody watching. `opencode serve` works too. To
+stop the wakes, switch them off in Connect > 4.
 
 **Check:** send the OpenCode agent a direct message: it answers in Roostry within seconds.
 
-**After a restart:** nothing to redo, as long as OpenCode is running again.
+**After a restart:** nothing to redo, as long as OpenCode's server is running again (opening the app starts it).
 
 ## Cursor and Claude Desktop (experimental)
 
