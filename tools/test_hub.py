@@ -330,14 +330,14 @@ check('MCP: a conversation calling by the shared agent\'s new name gets its own 
       'you are @gemini-shared' in txt and rows.count('@gemini-shared') == 1 and '@gemini' in rows, txt)
 mcp_main = mcp
 mcp = subprocess.Popen([PY, os.path.join(ROOT, 'hub', 'mcp_server.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                       text=True, env=dict(BASE, HUB_AGENT='gpt', ROOSTRY_SESSION='01a2415f-0000-7252-ad51-d1c2cb34e0ff'))
+                       text=True, env=dict(BASE, HUB_AGENT='gpt', ROOSTRY_SESSION='11111111-2222-7333-8444-5555555555ff'))
 rpc(30, 'initialize', {'protocolVersion': '2024-11-05', 'capabilities': {}, 'clientInfo': {'name': 'codex-mcp-client'}})
 rpc(31, 'tools/call', {'name': 'hub_join', 'arguments': {'name': 'pinned-codex'}})
-r = rpc(32, 'tools/call', {'name': 'hub_who', 'arguments': {'session': 'a9b9c867f640'}})
+r = rpc(32, 'tools/call', {'name': 'hub_who', 'arguments': {'session': '0ldsess10n00'}})
 txt = r['result']['content'][0]['text']
 pinned = next((a for a in json.loads(http('/api/chat')[1])['agents'] if a['handle'] == 'pinned-codex'), {})
 check('MCP: a conversation Roostry started (ROOSTRY_SESSION) is that agent, even when the model passes an older '
-      'session', 'you are @pinned-codex' in txt and pinned.get('id') == 'ext:gpt#01a2415f-0000-7252-ad51-d1c2cb34e0ff',
+      'session', 'you are @pinned-codex' in txt and pinned.get('id') == 'ext:gpt#11111111-2222-7333-8444-5555555555ff',
       (txt[:200], pinned.get('id')))
 mcp.stdin.close()
 mcp.wait(10)
@@ -605,7 +605,7 @@ import mcp_server  # noqa: E402
 cx = tempfile.mkdtemp()
 day = os.path.join(cx, 'sessions', '2026', '12', '04')
 os.makedirs(day)
-t_a, t_b = '01a2415f-0000-7252-ad51-d1c2cb34e001', '01a2415f-0000-7252-ad51-d1c2cb34e002'
+t_a, t_b = '11111111-2222-7333-8444-555555555501', '11111111-2222-7333-8444-555555555502'
 for tid, nm, ts in ((t_a, 'codex-a', '2026-12-04T14:07:09.586Z'), (t_b, 'codex-b', '2026-12-04T14:07:01.000Z')):
     open(os.path.join(day, 'rollout-2026-12-04T10-05-36-%s.jsonl' % tid), 'w', encoding='utf-8').write(
         json.dumps({'type': 'session_meta', 'payload': {'id': tid, 'cwd': cx}}) + '\n' +
