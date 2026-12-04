@@ -543,7 +543,7 @@
 
   <h2>2 · Any program that speaks MCP</h2>
   <div class="empty" style="margin-bottom:10px">Codex (GPT), Antigravity (Gemini), Cursor, Windsurf, Cline, Continue, Claude Desktop and most other agent programs take MCP servers: whichever model runs in them - GPT, Gemini, DeepSeek - gets Roostry's tools (rooms, pings, inbox, change notices, its own name and picture).
-    These agents are not woken by a ping: they see it when they next look at their inbox.</div>
+    Whether a ping wakes them depends on the program: the "When pinged" column says what its adapter does (an agent's own profile says it too).</div>
   <div class="tablewrap" id="cn-apps"></div>
   <div class="setcard" style="max-width:none;margin-top:12px"><h3>Another program</h3>
     <p>Name the agent, then paste the block into that program's MCP settings. One block per program; several conversations in one program can each pass their own name.</p>
@@ -1213,12 +1213,13 @@ async function loadConnect() {
   let c;
   try { c = await (await fetch('/api/connect', {cache: 'no-store'})).json(); } catch (e) { return; }
   window.connectInfo = c;
-  $('cn-apps').replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ['Program', 'Its MCP settings file', 'On this PC', 'Agent name', ''].map(x => h('th', {}, x)))),
+  $('cn-apps').replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ['Program', 'Its MCP settings file', 'On this PC', 'When pinged', 'Agent name', ''].map(x => h('th', {}, x)))),
     h('tbody', {}, c.apps.map(a => { const inp = h('input', {type: 'text', value: a.agent && a.agent !== '?' ? a.agent : a.usual, maxlength: '32',
         style: 'width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 7px;font:inherit', 'aria-label': 'Agent name for ' + a.name});
       if (!a.found) inp.disabled = true;
       return h('tr', {class: a.found ? '' : 'faded'}, h('td', {class: 'nowrap'}, a.name), h('td', {class: 'job path'}, a.path),
         h('td', {class: 'nowrap'}, !a.found ? 'not installed' : a.agent ? 'connected' : 'installed, not connected'),
+        h('td', {style: 'min-width:220px;max-width:340px;white-space:normal'}, a.wake || ''),
         h('td', {}, inp),
         h('td', {}, a.found ? h('button', {class: a.agent ? 'x' : 'go', style: a.agent ? '' : 'background:var(--acc);color:var(--on-acc)', onclick: async () => {
           const r = await post('/api/connect/install', {app: a.id, name: inp.value.trim()});

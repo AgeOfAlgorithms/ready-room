@@ -276,10 +276,39 @@ class Folders:
             elif fmt == 'yaml' and re.search(r'^\s*-\s*name:\s*"?hub"?\s*$', text, re.M):
                 m = re.search(r'HUB_AGENT:\s*"?([^"\n]+)"?', text)
                 name = m.group(1).strip() if m else '?'
-            apps.append({'id': aid, 'name': title, 'path': path, 'found': here, 'agent': name, 'usual': usual})
+            apps.append({'id': aid, 'name': title, 'path': path, 'found': here, 'agent': name, 'usual': usual,
+                         'wake': self.wake_info(aid)})
         e = self.mcp_entry('NAME')
         return {'apps': apps, 'entry': e, 'cli': os.path.join(self.root, 'tools', 'hub.py').replace(os.sep, '/'), 'cli_cmd': self.cli_cmd(),
                 'python': e['command']}
+
+    def wake_info(self, aid):
+        """what a ping does to this program's agents when they are not listening, from its adapter
+        (adapters/<aid>/adapter.json) and the user's yes for unattended wakes: one line for the Connect tab"""
+        spec = next((s for s in adapters.load(self.adapter_dirs) if os.path.basename(s['_dir']) == aid), None)
+        if not spec:
+            return 'No adapter yet: a notification tells you, and it sees the ping at its next turn.'
+        cfg = self.cfg()
+        untried = ' (built, not tried yet)' if str(spec.get('seen') or '').startswith('nothing') else ''
+        if not adapters.allowed(spec, cfg):
+            return ('Notification only: its adapter wakes conversations with nobody watching, which needs your yes '
+                    '(config.json wake_unattended).')
+        can = adapters.can(spec, cfg)
+        if spec.get('kind') == 'pull':
+            waker = getattr(getattr(self.hub, 'chat', None), 'waker', None)
+            on = bool(waker and waker.subs.get(spec['harness']))
+            what = 'open or closed conversations' if 'wake_closed' in can else 'open conversations'
+            return ('Woken through its Roostry helper, %s: helper %s.%s' %
+                    (what, 'connected now' if on else 'not running now, so a notification until it runs', untried))
+        if 'wake_closed' in can:
+            return 'Woken by its adapter, open or closed.' + untried
+        if 'wake_open' in can:
+            return 'Woken by its adapter while open; closed: a notification.' + untried
+        if 'open_prefilled' in can:
+            return 'Not woken: a notification opens a new chat with the message filled in.' + untried
+        if 'open' in can:
+            return 'Not woken: a notification offers to open the conversation.' + untried
+        return 'Notification only: it sees the ping at its next turn.'
 
     def connect_install(self, aid, name):
         name = re.sub(r'[^A-Za-z0-9_.\-]', '-', str(name or '').strip())[:32]
