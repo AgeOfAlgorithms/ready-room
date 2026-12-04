@@ -287,51 +287,52 @@ class Folders:
         (adapters/<aid>/adapter.json) and the user's yes for unattended wakes: one line for the Connect tab"""
         spec = next((s for s in adapters.load(self.adapter_dirs) if os.path.basename(s['_dir']) == aid), None)
         if not spec:
-            return 'No adapter yet: a notification tells you, and it sees the ping at its next turn.'
+            return 'Not woken: a notification.'
         return self.wake_text(spec, self.cfg())
 
     def wake_text(self, spec, cfg):
-        untried = ' (built, not tried yet)' if str(spec.get('seen') or '').startswith('nothing') else ''
         if not adapters.allowed(spec, cfg):
-            return 'Notification only: its adapter wakes conversations with nobody watching, and that is switched off.'
+            return 'Switched off: a notification instead.'
         can = adapters.can(spec, cfg)
         if spec.get('kind') == 'pull':
             waker = getattr(getattr(self.hub, 'chat', None), 'waker', None)
             on = bool(waker and waker.subs.get(spec['harness']))
-            what = 'open or closed conversations' if 'wake_closed' in can else 'open conversations'
-            return ('Woken through its Roostry helper, %s: helper %s.%s' %
-                    (what, 'connected now' if on else 'not running now, so a notification until it runs', untried))
-        closed = ('closed: resumed in the background.' if 'wake_closed' in can else
-                  'closed: a notification offers a link that fills a line in, never sends it (in a window of another '
-                  'folder it opens a new chat, not this session).' if 'open_prefilled' in can else
-                  'closed: a notification.')
+            what = 'Open or closed: woken through its helper.' if 'wake_closed' in can else 'Open: woken through its helper.'
+            return what + (' Helper connected now.' if on else ' Helper not running: a notification until you start it.')
         if 'arm' in can:
-            return 'Woken by itself while open (its hook listens after every turn); ' + closed + untried
+            return 'Open: woken by itself. Closed: ' + ('resumed in the background.' if 'wake_closed' in can else
+                                                      'a notification.' if 'open_prefilled' not in can else
+                                                      'a notification with a link to open it.')
         if 'wake_closed' in can:
-            return 'Woken by its adapter, open or closed.' + untried
+            return 'Open or closed: woken by its adapter.'
         if 'wake_open' in can:
-            return 'Woken by its adapter while open; closed: a notification.' + untried
+            return 'Open: woken by its adapter. Closed: a notification.'
         if 'open_prefilled' in can:
-            return 'Not woken: a notification opens a new chat with the message filled in.' + untried
+            return 'Not woken: a notification that opens a new chat with a line filled in.'
         if 'open' in can:
-            return 'Not woken: a notification offers to open the conversation.' + untried
-        return 'Notification only: it sees the ping at its next turn.'
+            return 'Not woken: a notification that opens the conversation.'
+        return 'Not woken: a notification.'
 
     def adapters_info(self):
-        """every adapter for the Connect tab: what a ping does, its switch for unattended wakes, its setup help"""
+        """every adapter for the Connect tab: what a ping does, its switch for unattended wakes, its setup steps"""
         cfg, out = self.cfg(), []
         for spec in adapters.load(self.adapter_dirs):
-            u = spec.get('unattended')
+            u, x = spec.get('unattended'), spec.get('experimental')
+            steps = spec.get('setup') or []
             out.append({'harness': spec['harness'], 'title': spec.get('title') or spec['harness'],
-                        'wake': self.wake_text(spec, cfg), 'setup': self.setup_text(spec),
+                        'wake': self.wake_text(spec, cfg),
+                        'setup': [self.fill(t, spec) for t in ([steps] if isinstance(steps, str) else steps)],
+                        'check': self.fill(spec.get('check') or '', spec),
                         'unattended': None if not u else {'on': adapters.yes(spec, cfg), 'all': u is True,
                                                           'what': [] if u is True else list(u)},
-                        'tried': not str(spec.get('seen') or '').startswith('nothing')})
+                        'experimental': x is True,
+                        'experimental_switch': x is True or bool(isinstance(x, list) and isinstance(u, list)
+                                                                 and set(x) & set(u))})
         return sorted(out, key=lambda a: a['title'].lower())
 
-    def setup_text(self, spec):
+    def fill(self, text, spec):
         py = ('"%s" run' % os.environ['ROOSTRY_EXE'].replace(os.sep, '/')) if os.environ.get('ROOSTRY_EXE') else 'python'
-        return str(spec.get('setup') or '').replace('{python}', py).replace('{dir}', spec['_dir'].replace(os.sep, '/'))
+        return str(text).replace('{python}', py).replace('{dir}', spec['_dir'].replace(os.sep, '/'))
 
     def set_unattended(self, harness, on):
         """the per-app switch: the user's yes (or no) for waking that app's conversations with nobody watching"""

@@ -16,5 +16,8 @@
   ],
   "seen": "nothing: Cursor is not installed on the PC this was written on; only tools/test_adapter.py (dry). The clientInfo name is unconfirmed.",
   "docs": "deep link cursor://anysphere.cursor-deeplink/prompt?text=: https://docs.grok.com/build/agents-window/reference/deeplinks (cursor.com/docs redirects there)",
-  "setup": "Nothing to set up beyond connecting it (the table above). Cursor can't be woken from outside: the notification opens a new Cursor chat with the message filled in. Never tried."
+  "setup": [
+    "Connect Cursor in the table above. Cursor can't be woken: a ping gives a notification that opens a new chat with a line filled in, not sent."
+  ],
+  "experimental": true
 }

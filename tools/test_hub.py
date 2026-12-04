@@ -804,8 +804,8 @@ def connect():
 
 ag = next((a for a in connect().get('adapters', []) if a['harness'] == 'antigravity-client'), {})
 check('the Connect data lists the adapters, with the switch off by default and the setup help filled in',
-      ag.get('unattended', {}).get('on') is False and '{dir}' not in ag.get('setup', '') and 'adapter.py' in ag.get('setup', '')
-      and 'switched off' in ag.get('wake', ''), ag)
+      ag.get('unattended', {}).get('on') is False and '{dir}' not in ' '.join(ag.get('setup', []))
+      and 'adapter.py' in ' '.join(ag.get('setup', [])) and ag.get('check') and 'Switched off' in ag.get('wake', ''), ag)
 st, _ = http('/api/connect/wake', {'harness': 'antigravity-client', 'on': True})
 check('the switch needs the page header (403 without)', st == 403, st)
 st, body = http('/api/connect/wake', {'harness': 'antigravity-client', 'on': True}, {'X-Hub': '1'})

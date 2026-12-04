@@ -23,7 +23,9 @@ your own. Copy `_template/` to start; folders starting with `_` are never used. 
 | `install` / `remove` | optional: what it adds to a folder that joins Roostry, and takes out again (`{folder}`); idempotent |
 | `usage` | optional: prints how much of the plan's limits is used (below) |
 | `title` | optional: the name shown to the user (default: `harness`) |
-| `setup` | optional: what the user has to do for it to work, shown in the Connect tab (`{python}` and `{dir}` are filled in). Say plainly what was never tried |
+| `setup` | optional: the steps the user takes, a list shown numbered in the Connect tab (`{python}` and `{dir}` are filled in; a line that is only a `command` in backticks is shown on its own with a Copy button). Short, current, no build history |
+| `check` | optional: one line on how the user sees that it works |
+| `experimental` | optional: `true` (the whole adapter) or a list of capabilities, shown with an "experimental" label: anything not yet seen working with a real install |
 | `seen` / `docs` | what was seen working, and what is only from documentation |
 | `test_session` | optional: a sample conversation id in the harness's own format, for `tools/test_adapter.py` |
 

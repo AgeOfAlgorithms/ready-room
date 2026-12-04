@@ -171,7 +171,7 @@ try:
 
     # 4. the Antigravity helper --------------------------------------------------------------------------------------
     ag = next(a for a in api('/api/connect')['adapters'] if a['harness'] == 'antigravity-client')
-    line = ag['setup'].split('`')[1]
+    line = next(t for t in ag['setup'] if '`' in t and 'listen' in t).split('`')[1]
     check('4. the Antigravity setup text names the app\'s own command', line.startswith('"%s" run' % exe), line)
     check("   ... Connect > 4: Antigravity's switch turns on", api('/api/connect/wake', {'harness': 'antigravity-client', 'on': True}).get('ok'))
     helper = subprocess.Popen(line, shell=True, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

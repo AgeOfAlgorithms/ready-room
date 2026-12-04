@@ -206,6 +206,10 @@
   .linkish:hover { background: none; text-decoration: underline; }
   #view-library .chip { margin: 0 4px 2px 0; display: inline-block; white-space: nowrap; }
   .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .xp { display: inline-block; margin-top: 4px; padding: 0 7px; border-radius: 9px; font-size: calc(10.5px * var(--fs, 1));
+        border: 1px solid var(--line); color: var(--dim); }
+  ol.steps { margin: 8px 0 0; padding-left: 20px; } ol.steps li { margin-bottom: 6px; }
+  .stepcheck { margin-top: 6px; color: var(--dim); }
   .snip { background: var(--bg); border-radius: 8px; margin-top: 8px; overflow: hidden; }
   .snhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 10px; color: var(--dim);
             font-size: calc(12px * var(--fs, 1)); border-bottom: 1px solid var(--line); }
@@ -1239,10 +1243,21 @@ async function loadConnect() {
         sw = h('label', {style: 'white-space:nowrap'}, box, ' ' + (a.unattended.on ? 'on' : 'off'),
           a.unattended.all ? null : h('div', {class: 'dim', style: 'white-space:normal'}, 'for: ' + a.unattended.what.map(w => w === 'wake_closed' ? 'closed sessions' : w === 'wake_open' ? 'open sessions' : w).join(', ')));
       }
-      const setup = a.setup ? h('details', {}, h('summary', {style: 'cursor:pointer'}, a.tried ? 'How to set it up' : 'How to set it up (never tried)'),
-        h('div', {style: 'white-space:normal;margin-top:6px;max-width:520px'}, ...a.setup.split('`').map((t, i) => i % 2 ? h('code', {}, t) : t))) : h('span', {class: 'dim'}, '-');
-      return h('tr', {}, h('td', {class: 'nowrap'}, a.title), h('td', {style: 'min-width:220px;max-width:340px;white-space:normal'}, a.wake),
-        h('td', {}, sw), h('td', {style: 'white-space:normal'}, setup)); }))));
+      const xp = () => h('span', {class: 'xp', title: 'Built from the program\'s documentation; may not work yet'}, 'experimental');
+      if (a.experimental_switch && !a.experimental && sw.tagName === 'LABEL') sw.append(h('div', {}, xp()));
+      const inline = t => t.split('`').map((x, i) => i % 2 ? h('code', {}, x) : x);
+      const step = t => h('li', {}, ...t.split('\n').map(line => {
+        const m = line.match(/^`([^`]+)`$/);
+        if (!m) return h('div', {}, ...inline(line));
+        const pre = h('pre', {}, m[1]), b = h('button', {class: 'x'}, 'Copy');
+        b.onclick = async () => { try { await navigator.clipboard.writeText(m[1]); } catch (e) {} b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); };
+        return h('div', {class: 'snip'}, h('div', {class: 'snhead'}, h('span', {}, 'command'), b), pre); }));
+      const setup = (a.setup || []).length ? h('details', {}, h('summary', {style: 'cursor:pointer'}, 'How to set it up'),
+        h('ol', {class: 'steps'}, ...a.setup.map(step)),
+        a.check ? h('div', {class: 'stepcheck'}, h('b', {}, 'Check: '), ...inline(a.check)) : null) : h('span', {class: 'dim'}, '-');
+      return h('tr', {}, h('td', {class: 'nowrap'}, a.title, a.experimental ? h('div', {}, xp()) : null),
+        h('td', {style: 'min-width:220px;max-width:340px;white-space:normal'}, a.wake),
+        h('td', {}, sw), h('td', {style: 'white-space:normal;max-width:560px'}, setup)); }))));
   snippets();
 }
 function snippets() {

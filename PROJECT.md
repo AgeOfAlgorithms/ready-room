@@ -230,6 +230,15 @@ the user's yes); OpenCode - its own plan from its local server. Gemini CLI, Clin
   command in another Antigravity conversation) delivered in 3 s; the agent answered by itself. The rewake hook in the
   VS Code window: seen by Ami (2026-12-03). Not seen yet: the notification on screen (PowerShell shows it without
   error). Did not work: an Antigravity plugin sidecar (never started; every Antigravity process here is agy.exe).
+- docs/waking.md (the user's sheet; "experimental" there = not seen with a real install, kept out of the user's
+  text by the user's wish, 2026-12-04) was checked so: hooks from joining a folder call roostry-cli, an open idle
+  Claude Code session is woken, a closed one is resumed and answers (built app, throwaway session:
+  `tools/test_build_wake.py`; also `tools/test_resume.py`); the VS Code link seen by the user (VS Code asks once,
+  then a new chat when the window had another folder open); the Antigravity helper starts and connects in the
+  built app, and a real Antigravity wake was seen with the source copy (2026-12-04 02:43), not with the built app;
+  Codex, OpenCode, Cursor, Claude Desktop: only that their adapters run in the built app (dry); the toast seen by
+  the user. The Antigravity plugin sidecar never started here (two restarts; Antigravity runs as agy.exe under VS
+  Code; its docs list sidecars for the App only).
 - Not built: vector search; the graph down to single files; writing the
   Roostry rules into a joined folder's AGENTS.md / GEMINI.md (offered to the user, not decided).
 

@@ -20,5 +20,11 @@
     "{dir}/adapter.py",
     "usage"
   ],
-  "setup": "Antigravity can't be woken from outside on its own, so a small Roostry helper does it, and it only works while the helper runs. Start it from an Antigravity conversation of its own: ask that conversation to run `{python} \"{dir}/adapter.py\" listen` as a background command and leave it running. It should print \"roostry bridge: listening for antigravity-client (agentapi found)\"; if it says \"agentapi NOT FOUND\", it was not started from inside Antigravity and cannot wake anything. Leave that conversation and its background command alone (closing or deleting the conversation was never tried); after Antigravity restarts, expect to start the helper again (not tried, but the helper is a process of that Antigravity). Start it once only: Connect shows \"helper connected now\" while one runs, and a second one is not needed. Then switch unattended wakes on. Only conversations that joined Roostry with their own conversation id can be woken. Not working yet: the plugin route (a helper Antigravity starts by itself) never started on the PC this was built on, after two restarts; why is not known. Antigravity's documentation lists such helpers (sidecars) for the Antigravity App only."
+  "setup": [
+    "Connect Antigravity in the table above (2 · Any program that speaks MCP), then restart Antigravity.",
+    "Open a new Antigravity conversation. Ask it to run this as a background command and leave it running:\n`{python} \"{dir}/adapter.py\" listen`",
+    "Leave that conversation open, and start the helper once only. After Antigravity restarts, start it again.",
+    "Switch on \"Wake with nobody watching\"."
+  ],
+  "check": "This row says \"helper connected now\", and the helper printed \"roostry bridge: listening for antigravity-client (agentapi found)\". A direct message to an idle Antigravity agent is answered within seconds."
 }

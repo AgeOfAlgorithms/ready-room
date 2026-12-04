@@ -24,5 +24,10 @@
     "{dir}/adapter.py",
     "usage"
   ],
-  "setup": "Install Codex with the `codex` command on PATH and connect it (the table above). With unattended wakes on, a conversation is resumed in the background (`codex exec resume <id>`) in its own sandbox; approval requests are refused there. Off: the notification has a link that opens the thread in the Codex app. Never tried: Codex was not installed on the PC this was built on."
+  "setup": [
+    "Install the Codex CLI, so `codex` runs in a terminal, and connect Codex in the table above.",
+    "Switch on \"Wake with nobody watching\". A ping then resumes a closed conversation in the background (`codex exec resume`), in its own sandbox, with approval requests refused. Switched off, the notification opens the thread in the Codex app."
+  ],
+  "check": "A direct message to a closed Codex conversation is answered in Roostry.",
+  "experimental": true
 }
