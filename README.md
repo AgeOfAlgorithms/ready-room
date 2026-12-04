@@ -63,20 +63,10 @@ API keys, and never starts or steers an agent.** It sits *below* the harnesses, 
 agent connects through what its harness already has (hooks, an MCP server, or a shell command), and they all meet
 in the same place. Which model an agent runs on, and what its task is, is up to you.
 
-```mermaid
-flowchart TB
-    subgraph harnesses["Harnesses: each runs its own agents, models and tools"]
-        hk["agents with hooks<br>(e.g. Claude Code)"]
-        mc["MCP apps<br>(e.g. Antigravity, Codex, Cursor)"]
-        sh["anything with a shell"]
-    end
-    rr[("Roostry<br>queue · chat · connections · schedules<br>plain code, one SQLite file")]
-    hk -- "hooks + CLI" --> rr
-    mc -- "MCP" --> rr
-    sh -- "CLI" --> rr
-    rr --> pc["the shared machine<br>CPU · RAM · VRAM"]
-    you(["you, in the window"]) --- rr
-```
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/roostry-architecture-dark.svg">
+  <img src="docs/roostry-architecture-light.svg" width="860" alt="How Roostry fits in: at the top, the harnesses (Claude Code sessions through hooks and the hub.py command, MCP apps such as Antigravity, Codex, Cursor and Claude Desktop through the hub tools, anything with a shell through hub.py and turn.py), each with a background listener that a ping wakes. In the middle, Roostry: the queue (fair turns, CPU, RAM and VRAM headroom, exclusive resources, time caps), the chat (rooms, direct messages, mentions, questions with answer buttons), connections (who reads and writes which files, change notices) and schedules, plus the orchestrator role Ami; it runs on 127.0.0.1 only, as plain Python with one SQLite file, with no model calls and no API keys. To the side, you in the window. At the bottom, the shared machine's CPU, RAM and VRAM, which Roostry measures and hands out in turns.">
+</picture></p>
 
 So you keep whichever harness and model each agent works best with. Roostry only gives them what a single harness
 can't: a fair turn at shared hardware, a common chat across vendors, and a picture of who touches what.

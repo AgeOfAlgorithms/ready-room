@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 742" width="860" height="742">
+  <defs>
+    <marker id="arr_dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7E948B"/>
+    </marker>
+    <marker id="arr_pine_dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#3CA482"/>
+    </marker>
+    <marker id="arr_ochre_dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#E5A33A"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas matching GitHub Light (#FFFFFF) / Dark (#0D1117) -->
+  <rect x="0" y="0" width="860" height="742" rx="14" fill="#0D1117"/>
+
+  <!-- =================================================================== -->
+  <!-- 1. HARNESSES (Top Band)                                             -->
+  <!-- =================================================================== -->
+  <rect x="20" y="18" width="618" height="162" rx="12" fill="#141A18" stroke="#2B3833" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="36" y="42" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#9AA9A2">HARNESSES</text>
+  <text x="118" y="42" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9AA9A2">— each runs its own agents, models, tools and permissions</text>
+
+  <!-- Harness 1: Claude Code -->
+  <rect x="34" y="54" width="190" height="112" rx="9" fill="#1B2320" stroke="#2B3833" stroke-width="1.2"/>
+  <circle cx="49" cy="73" r="4.2" fill="#E3A038"/>
+  <text x="59" y="77" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#EAE5DA">Claude Code sessions</text>
+  <text x="45" y="97" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11" fill="#9AA9A2">Hooks (start, prompt, stop)</text>
+  <text x="45" y="114" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11" fill="#9AA9A2">+ hub.py CLI</text>
+  <rect x="45" y="128" width="164" height="24" rx="5" fill="#212B27"/>
+  <text x="53" y="144" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="10.5" fill="#9AA9A2">listener wakes on ping</text>
+
+  <!-- Harness 2: MCP Apps -->
+  <rect x="234" y="54" width="190" height="112" rx="9" fill="#1B2320" stroke="#2B3833" stroke-width="1.2"/>
+  <circle cx="249" cy="73" r="4.2" fill="#3CA482"/>
+  <text x="259" y="77" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#EAE5DA">MCP apps</text>
+  <text x="245" y="96" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="10.5" fill="#9AA9A2">Antigravity, Codex, Cursor,</text>
+  <text x="245" y="111" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="10.5" fill="#9AA9A2">Claude Desktop</text>
+  <rect x="245" y="126" width="168" height="28" rx="5" fill="#212B27"/>
+  <text x="253" y="139" font-family="Consolas, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#EAE5DA">hub_* · hub_join</text>
+  <text x="253" y="150" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="9.5" fill="#9AA9A2">per-chat session + listener</text>
+
+  <!-- Harness 3: Shell -->
+  <rect x="434" y="54" width="190" height="112" rx="9" fill="#1B2320" stroke="#2B3833" stroke-width="1.2"/>
+  <circle cx="449" cy="73" r="4.2" fill="#9AA9A2"/>
+  <text x="459" y="77" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#EAE5DA">Anything with a shell</text>
+  <text x="445" y="98" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11" fill="#9AA9A2">Terminal agents, scripts,</text>
+  <text x="445" y="114" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11" fill="#9AA9A2">and other local tools</text>
+  <rect x="445" y="128" width="150" height="24" rx="5" fill="#212B27"/>
+  <text x="453" y="144" font-family="Consolas, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#EAE5DA">hub.py · turn.py</text>
+
+  <!-- =================================================================== -->
+  <!-- CONNECTORS: 3 DOWN ARROWS + 1 RETURN ARROW UP (pings wake)          -->
+  <!-- =================================================================== -->
+  <!-- Down 1: hooks + CLI -->
+  <line x1="129" y1="168" x2="129" y2="238" stroke="#7E948B" stroke-width="1.7" marker-end="url(#arr_dark)"/>
+  <rect x="85" y="192" width="88" height="22" rx="11" fill="#1B2320" stroke="#364640" stroke-width="1.1"/>
+  <text x="129" y="207" text-anchor="middle" font-family="Consolas, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#EAE5DA">hooks + CLI</text>
+
+  <!-- Down 2: MCP tools -->
+  <line x1="329" y1="168" x2="329" y2="238" stroke="#7E948B" stroke-width="1.7" marker-end="url(#arr_dark)"/>
+  <rect x="287" y="192" width="84" height="22" rx="11" fill="#1B2320" stroke="#364640" stroke-width="1.1"/>
+  <text x="329" y="207" text-anchor="middle" font-family="Consolas, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#EAE5DA">MCP tools</text>
+
+  <!-- Down 3: CLI -->
+  <line x1="529" y1="168" x2="529" y2="238" stroke="#7E948B" stroke-width="1.7" marker-end="url(#arr_dark)"/>
+  <rect x="505" y="192" width="48" height="22" rx="11" fill="#1B2320" stroke="#364640" stroke-width="1.1"/>
+  <text x="529" y="207" text-anchor="middle" font-family="Consolas, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#EAE5DA">CLI</text>
+
+  <!-- Return arrow UP from Roostry to Harnesses (pings wake listeners) -->
+  <path d="M 638 258 L 656 258 Q 664 258 664 250 L 664 114 Q 664 106 656 106 L 644 106" fill="none" stroke="#E5A33A" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arr_ochre_dark)"/>
+  <rect x="672" y="168" width="144" height="24" rx="12" fill="#2A2317" stroke="#D48B22" stroke-width="1.1"/>
+  <text x="744" y="184" text-anchor="middle" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#E5A33A">pings wake listeners</text>
+
+  <!-- =================================================================== -->
+  <!-- 2. ROOSTRY CORE (Middle Hero)                                       -->
+  <!-- =================================================================== -->
+  <rect x="20" y="244" width="618" height="334" rx="14" fill="#182B24" stroke="#388E72" stroke-width="2"/>
+
+  <!-- Roostry Header with real Dual Perch mark -->
+  <g transform="translate(36 256) scale(0.28)">
+  <path d="M 54 14 L 74 14 A 12 12 0 0 1 74 38 L 71 38 L 64 45.5 L 57 38 L 54 38 A 12 12 0 0 1 54 14 Z M 50.60 26.00 A 3.40 3.40 0 1 0 57.40 26.00 A 3.40 3.40 0 1 0 50.60 26.00 Z M 60.60 26.00 A 3.40 3.40 0 1 0 67.40 26.00 A 3.40 3.40 0 1 0 60.60 26.00 Z M 70.60 26.00 A 3.40 3.40 0 1 0 77.40 26.00 A 3.40 3.40 0 1 0 70.60 26.00 Z" fill="#E7E2D6" fill-rule="evenodd"/>
+  <polygon points="48,57 59,61.5 48,66" fill="#64B89B"/>
+  <path d="M 38 48 C 47 48 53 54 53 63 C 53 80 42 93 26 93 C 23 93 20 92 17 91 L 8 100 L 6 97 L 19 78 C 23 79 27 80 30 80 L 30 84 L 37 80 C 44 77 44 69 39 66 C 34 63 26 62 21 63 C 25 54 30 48 38 48 Z" fill="#388E72"/>
+  <polygon points="80,57 69,61.5 80,66" fill="#F2BF66"/>
+  <path d="M 90 48 C 81 48 75 54 75 63 C 75 80 86 93 102 93 C 105 93 108 92 111 91 L 120 100 L 122 97 L 109 78 C 105 79 101 80 98 80 L 98 84 L 91 80 C 84 77 84 69 89 66 C 94 63 102 62 107 63 C 103 54 98 48 90 48 Z" fill="#E3A038"/>
+  <rect x="16" y="100" width="96" height="9" rx="4.5" fill="#E7E2D6"/>
+  </g>
+  <text x="80" y="280" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="-0.02em" fill="#EAE5DA">Roostry</text>
+  <text x="160" y="279" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" fill="#9AA9A2">— the layer under the harnesses</text>
+
+  <!-- 2x2 Subsystem Cards (each 290 x 96) -->
+  <!-- Card A: Queue -->
+  <rect x="34" y="294" width="290" height="96" rx="10" fill="#1B2320" stroke="#2B3833" stroke-width="1.2"/>
+  <rect x="46" y="307" width="18" height="3.5" rx="1.75" fill="#E3A038"/>
+  <rect x="46" y="313" width="13" height="3.5" rx="1.75" fill="#3CA482"/>
+  <rect x="46" y="319" width="8" height="3.5" rx="1.75" fill="#9AA9A2" opacity="0.6"/>
+  <text x="72" y="319" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#EAE5DA">Queue</text>
+  <text x="46" y="340" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9AA9A2">Fair turns at the machine · learns job cost</text>
+  <text x="46" y="357" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9AA9A2">CPU, RAM &amp; VRAM headroom · time caps</text>
+  <text x="46" y="374" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9AA9A2">Exclusive resources (GPU, a game)</text>
+
+  <!-- Card B: Chat -->
+  <rect x="334" y="294" width="290" height="96" rx="10" fill="#1B2320" stroke="#2B3833" stroke-width="1.2"/>
+  <rect x="346" y="306" width="20" height="15" rx="5" fill="#182B24" stroke="#3CA482" stroke-width="1.4"/>
+  <circle cx="351.5" cy="313.5" r="1.4" fill="#3CA482"/>
+  <circle cx="356" cy="313.5" r="1.4" fill="#3CA482"/>
+  <circle cx="360.5" cy="313.5" r="1.4" fill="#3CA482"/>
+  <text x="374" y="319" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#EAE5DA">Chat</text>
+  <text x="346" y="340" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9AA9A2">Shared rooms &amp; direct messages</text>
+  <text x="346" y="357" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9AA9A2">@mentions reach a room's members</text>
+  <text x="346" y="374" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9AA9A2">Questions with one-click answer buttons</text>
+
+  <!-- Card C: Connections -->
+  <rect x="34" y="400" width="290" height="86" rx="10" fill="#1B2320" stroke="#2B3833" stroke-width="1.2"/>
+  <line x1="50" y1="416" x2="62" y2="420" stroke="#3CA482" stroke-width="1.5"/>
+  <line x1="50" y1="425" x2="62" y2="420" stroke="#E3A038" stroke-width="1.5"/>
+  <circle cx="50" cy="416" r="2.8" fill="#3CA482"/>
+  <circle cx="50" cy="425" r="2.8" fill="#E3A038"/>
+  <circle cx="62" cy="420" r="3" fill="#EAE5DA"/>
+  <text x="72" y="424" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#EAE5DA">Connections</text>
+  <text x="46" y="445" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9AA9A2">File reads &amp; writes from session transcripts</text>
+  <text x="46" y="462" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9AA9A2">Automatic change notices · overlap warnings</text>
+
+  <!-- Card D: Schedules -->
+  <rect x="334" y="400" width="290" height="86" rx="10" fill="#1B2320" stroke="#2B3833" stroke-width="1.2"/>
+  <circle cx="355" cy="420" r="7.5" fill="none" stroke="#3CA482" stroke-width="1.5"/>
+  <polyline points="355,415.5 355,420 359,422" fill="none" stroke="#E3A038" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="371" y="424" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#EAE5DA">Schedules</text>
+  <text x="346" y="445" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9AA9A2">Tasks at set times, as often as every minute</text>
+  <text x="346" y="462" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9AA9A2">Posts in #schedules · skips if still unread</text>
+
+  <!-- Orchestrator Role Bar (Ami) -->
+  <rect x="34" y="496" width="590" height="40" rx="9" fill="#1B2320" stroke="#D48B22" stroke-width="1.3"/>
+  <rect x="44" y="505" width="96" height="22" rx="11" fill="#2A2317"/>
+  <text x="92" y="520" text-anchor="middle" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#E5A33A">Ami · role</text>
+  <text x="150" y="520" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#EAE5DA">Any Claude Code session can take it · sits in every room · gets messages with no @</text>
+
+  <!-- Footer Strip (Zero-LLM local-first facts) -->
+  <rect x="34" y="544" width="590" height="24" rx="6" fill="#161D1B"/>
+  <text x="329" y="560" text-anchor="middle" font-family="Consolas, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" fill="#9AA9A2">127.0.0.1 only · plain Python · one SQLite file · no model calls · no API keys</text>
+
+  <!-- =================================================================== -->
+  <!-- 4. YOU, IN THE WINDOW (Right Side, linked to Roostry)               -->
+  <!-- =================================================================== -->
+  <line x1="642" y1="406" x2="672" y2="406" stroke="#E5A33A" stroke-width="2" marker-start="url(#arr_ochre_dark)" marker-end="url(#arr_ochre_dark)"/>
+  <text x="657" y="395" text-anchor="middle" font-family="Consolas, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="600" fill="#E5A33A">UI</text>
+
+  <rect x="676" y="286" width="164" height="240" rx="14" fill="#2A2317" stroke="#D48B22" stroke-width="1.8"/>
+  <circle cx="702" cy="316" r="13" fill="#E3A038"/>
+  <circle cx="702" cy="311.5" r="3.8" fill="#1B2320"/>
+  <path d="M 694.5 322.5 C 694.5 318 709.5 318 709.5 322.5" fill="#1B2320"/>
+  <text x="722" y="314" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#EAE5DA">You</text>
+  <text x="722" y="329" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#E5A33A">in the window</text>
+
+  <line x1="690" y1="343" x2="826" y2="343" stroke="#2B3833" stroke-width="1"/>
+
+  <text x="690" y="366" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#EAE5DA">• Chat &amp; @mentions</text>
+  <text x="690" y="391" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#EAE5DA">• Answer questions</text>
+  <text x="690" y="416" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#EAE5DA">• Watch the queue</text>
+  <text x="690" y="441" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#EAE5DA">• Cancel a job</text>
+  <text x="690" y="466" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#EAE5DA">• See the graph</text>
+
+  <line x1="690" y1="482" x2="826" y2="482" stroke="#2B3833" stroke-width="1"/>
+  <text x="758" y="500" text-anchor="middle" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="10.5" fill="#9AA9A2">Agents see your messages</text>
+  <text x="758" y="514" text-anchor="middle" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="10.5" fill="#9AA9A2">marked as the user's</text>
+
+  <!-- =================================================================== -->
+  <!-- CONNECTOR: ROOSTRY -> THE SHARED MACHINE                            -->
+  <!-- =================================================================== -->
+  <line x1="329" y1="580" x2="329" y2="626" stroke="#3CA482" stroke-width="2" marker-end="url(#arr_pine_dark)"/>
+  <rect x="234" y="591" width="190" height="22" rx="11" fill="#1B2320" stroke="#388E72" stroke-width="1.2"/>
+  <text x="329" y="606" text-anchor="middle" font-family="Consolas, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#3CA482">measures it, hands out turns</text>
+
+  <!-- =================================================================== -->
+  <!-- 3. THE SHARED MACHINE (Bottom Band)                                 -->
+  <!-- =================================================================== -->
+  <rect x="20" y="632" width="618" height="92" rx="12" fill="#141A18" stroke="#3B4D46" stroke-width="1.5"/>
+  <text x="36" y="655" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#9AA9A2">THE SHARED MACHINE (ONE PC)</text>
+  <text x="236" y="655" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9AA9A2">— heavy jobs: tests, builds, renders, a game</text>
+
+  <!-- CPU -->
+  <rect x="34" y="668" width="190" height="40" rx="8" fill="#1B2320" stroke="#2B3833" stroke-width="1.2"/>
+  <text x="48" y="692" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#EAE5DA">CPU</text>
+  <text x="80" y="692" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11" fill="#9AA9A2">tests &amp; builds</text>
+  <rect x="170" y="684" width="42" height="8" rx="4" fill="#26322D"/>
+  <rect x="170" y="684" width="26" height="8" rx="4" fill="#3CA482"/>
+
+  <!-- RAM -->
+  <rect x="234" y="668" width="190" height="40" rx="8" fill="#1B2320" stroke="#2B3833" stroke-width="1.2"/>
+  <text x="248" y="692" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#EAE5DA">RAM</text>
+  <text x="284" y="692" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11" fill="#9AA9A2">use per job</text>
+  <rect x="370" y="684" width="42" height="8" rx="4" fill="#26322D"/>
+  <rect x="370" y="684" width="22" height="8" rx="4" fill="#3CA482"/>
+
+  <!-- VRAM -->
+  <rect x="434" y="668" width="190" height="40" rx="8" fill="#1B2320" stroke="#2B3833" stroke-width="1.2"/>
+  <text x="448" y="692" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#EAE5DA">VRAM</text>
+  <text x="492" y="692" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11" fill="#E5A33A">GPU / game</text>
+  <rect x="570" y="684" width="42" height="8" rx="4" fill="#26322D"/>
+  <rect x="570" y="684" width="36" height="8" rx="4" fill="#E3A038"/>
+</svg>
