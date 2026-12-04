@@ -20,7 +20,7 @@ $s = (New-Object -ComObject WScript.Shell).CreateShortcut($Lnk)
 $s.TargetPath = $Py
 $s.Arguments = '"' + (Join-Path $Root 'hub\hub.py') + '" --window'
 $s.WorkingDirectory = $Root
-$s.IconLocation = (Join-Path $Root 'hub\ready-room.ico') + ',0'
+$s.IconLocation = (Join-Path $Root 'hub\ready-room-perch.ico') + ',0'
 $s.Description = 'Ready Room: where agent sessions queue test runs and talk'
 $s.Save()
 

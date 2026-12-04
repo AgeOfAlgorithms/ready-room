@@ -13,7 +13,7 @@ import time
 
 from aiohttp import web
 
-THEMES = ('pressroom', 'pressroom-dark', 'pine', 'pine-dark', 'brass', 'brass-dark', 'midnight', 'signal', 'daylight',
+THEMES = ('pine', 'pine-dark', 'pressroom', 'pressroom-dark', 'brass', 'brass-dark', 'midnight', 'signal', 'daylight',
           'system')
 OLD_THEMES = {'paper': 'pressroom', 'deck': 'brass-dark', 'dark': 'midnight', 'light': 'daylight'}   # (removed: the
 #  user found Paper & Ink too close to Pressroom and Flight Deck to Brass & Carbon Night, 2026-12-03)
@@ -29,8 +29,8 @@ class Folders:
     def ui(self):
         """the window's settings (theme, text size)"""
         if getattr(self, '_ui', None) is None:
-            self._ui = dict(self.cfg().get('ui') or {'theme': 'pressroom', 'fs': 1})
-            self._ui['theme'] = OLD_THEMES.get(self._ui.get('theme'), self._ui.get('theme')) or 'pressroom'
+            self._ui = dict(self.cfg().get('ui') or {'theme': 'pine', 'fs': 1})
+            self._ui['theme'] = OLD_THEMES.get(self._ui.get('theme'), self._ui.get('theme')) or 'pine'
         return self._ui
 
     def cfg(self):
@@ -287,7 +287,7 @@ class Folders:
             b = await req.json()
             cfg = self.cfg()
             t = OLD_THEMES.get(b.get('theme'), b.get('theme'))
-            cfg['ui'] = {'theme': t if t in THEMES else 'pressroom',
+            cfg['ui'] = {'theme': t if t in THEMES else 'pine',
                          'fs': max(0.8, min(1.6, float(b.get('fs') or 1)))}
             self.save(cfg)
             self._ui = cfg['ui']

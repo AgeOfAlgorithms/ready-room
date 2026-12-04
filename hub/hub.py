@@ -731,7 +731,7 @@ def make_app(hub):
         return web.FileResponse(os.path.join(HERE, 'ui.html'), headers={'Cache-Control': 'no-store'})
 
     async def icon(_):
-        return web.FileResponse(os.path.join(HERE, 'ready-room.ico'))
+        return web.FileResponse(os.path.join(HERE, 'ready-room-perch.ico'))
 
     async def state(_):
         return web.json_response(hub.state(), headers={'Cache-Control': 'no-store'})
@@ -826,7 +826,7 @@ def window():
                                                   'daylight': '#eef0f4', 'light': '#eef0f4', 'pressroom': '#ede6d6',
                                                   'pressroom-dark': '#191816', 'pine': '#f5f2eb', 'pine-dark': '#141a18',
                                                   'brass': '#f5f3ee', 'brass-dark': '#161615'}.get(
-                                                      (_config().get('ui') or {}).get('theme'), '#ede6d6'),
+                                                      (_config().get('ui') or {}).get('theme'), '#f5f2eb'),
                                 text_select=True)                 # (text in the window can be selected and copied)
 
     def set_icon():
@@ -834,7 +834,7 @@ def window():
             u = ctypes.windll.user32
             u.LoadImageW.restype = ctypes.c_void_p
             u.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
-            ico = os.path.join(HERE, 'ready-room.ico')
+            ico = os.path.join(HERE, 'ready-room-perch.ico')
             hwnd = win.native.Handle.ToInt64()
             for which, size in ((0, 16), (1, 32)):
                 h = u.LoadImageW(None, ico, 1, size, size, 0x10)

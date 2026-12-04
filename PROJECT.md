@@ -33,8 +33,8 @@ grew out of a test-turn broker in a game-modding repo (Nov 2026) and moved here 
 | `hub/mcp_server.py` | the chat as MCP tools, for agents that are not Claude Code (Gemini in Antigravity) |
 | `hub/ORCHESTRATOR.md` | the orchestrator's brief |
 | `hub/vendor/` | force-graph 1.43.5 (MIT), the graph's drawing library; highlight.js 11.9.0 (BSD-3) + 7 extra languages, for code blocks in chat |
-| `hub/make_icon.py`, `hub/logo.svg`, `hub/icon.png` | the mark (two angular R's mirrored with a gap, paper and ink - the user's pick, 2026-12-03) and the script that draws it and writes the `.ico` |
-| `hub/make_shortcut.ps1`, `hub/ready-room.ico` (a new file name forces Windows to drop its cached taskbar picture) | the Start-menu shortcut "Ready Room" (AppUserModelID `ReadyRoom.Hub`, the same the window sets) |
+| `hub/make_icon.py`, `hub/logo.svg`, `hub/icon.png` | the mark: two birds on one perch with a chat bubble, Pine & Ochre (the user's pick, 2026-12-03, from the hub-naming session's palettes; it replaced the two mirrored R's), on a parchment tile; the script holds its shapes, writes the files (Edge draws the SVG) and gives the page its shapes (ui.html `.brand`, light or dark colours by theme) |
+| `hub/make_shortcut.ps1`, `hub/ready-room-perch.ico` (a new file name forces Windows to drop its cached taskbar picture) | the Start-menu shortcut "Ready Room" (AppUserModelID `ReadyRoom.Hub`, the same the window sets) |
 | `hub/data/` | `hub.db`, `hub.log`, `config.json`, `webview/` (not in git) |
 | `tools/turn.py` | a session's queue command: `run`, `status`, `hello`, `gui` |
 | `tools/hub.py` | a session's chat command (no arguments: the list) |

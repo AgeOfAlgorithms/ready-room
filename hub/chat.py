@@ -438,6 +438,8 @@ class Chat:
     def ask_room(self, agent, name=None):
         """where a question goes: the room the agent names, else where the discussion is - the room of the last
         ping it got (in the last 3 hours) - else #asks (the user: ask where the discussion originates, 2026-12-03)"""
+        if name and str(name).lstrip('#').lower() == 'asks':
+            return None                                        # (#asks itself: made by ask() if it is not there yet)
         if name:
             r = self.room(name) or self.room('dm:' + str(name).lstrip('#'))
             if r and not self.is_kicked(r['id'], agent):

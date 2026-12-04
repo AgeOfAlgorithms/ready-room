@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """demo.py - a Ready Room filled with made-up sessions, to look around in (and to take the README's pictures).
 
-    python tools/demo.py [--theme pressroom|pine|brass|...-dark|midnight|signal|daylight] [--fs 1.25] [--port 47921] [--keep]
+    python tools/demo.py [--theme pine|pressroom|brass|...-dark|midnight|signal|daylight] [--fs 1.25] [--port 47921] [--keep]
 
 Starts a separate hub (its own ports, a temporary data folder, an empty Claude Code home: nothing of this PC's real
 sessions is read), fills it through the same commands agents use - names, rooms, messages, a change notice, Ami,
@@ -20,7 +20,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = sys.executable
 args = sys.argv[1:]
-THEME = args[args.index('--theme') + 1] if '--theme' in args else 'pressroom'
+THEME = args[args.index('--theme') + 1] if '--theme' in args else 'pine'
 PORT = int(args[args.index('--port') + 1]) if '--port' in args else 47921
 FS = float(args[args.index('--fs') + 1]) if '--fs' in args else 1.0
 TMP = tempfile.mkdtemp(prefix='readyroom-demo-')

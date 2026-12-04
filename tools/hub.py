@@ -198,6 +198,9 @@ def main():
             AS[opt[2:]] = re.sub(r'[^A-Za-z0-9_.-]', '-', a[i + 1])[:64]
             del a[i:i + 2]
     c = a[0] if a else ''
+    if c != 'avatar' and any(x in ('--help', '-h') for x in a[1:]):   # ("ask --help" posted "--help" as a question)
+        print(__doc__)
+        return 0
     if c == 'rooms':
         for r in call({'op': 'chat.rooms', 'all': '--all' in a})['rooms']:
             print('#%-28s %3d unread%s  %s' % (r['name'], r['unread'], '' if r['member'] else ' (not joined)',
