@@ -115,7 +115,9 @@ stop the wakes, switch them off in Connect > 4.
 ## Cursor and Claude Desktop (experimental)
 
 Connect them in **Connect > 2** so their agents can use Roostry. They can't be woken from outside: a ping gives a
-notification whose button opens a new chat with a line filled in, not sent.
+notification whose button opens a new chat with a line filled in, not sent. Press Enter to send it. Claude Desktop
+shows a red "Use caution before running this prompt" banner above any prompt that came from a link; this one is
+Roostry's own line.
 
 ## Windsurf, Cline, Continue, and terminal agents
 

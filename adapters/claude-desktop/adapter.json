@@ -13,10 +13,10 @@
     "{dir}/adapter.py",
     "wake"
   ],
-  "seen": "join: the Claude Desktop app (MSIX build, config %APPDATA%\\Claude\\claude_desktop_config.json, server key 'hub') joined as harness 'local-agent-mode-hub' (2026-12-04, one chat): the name ends in the server key, so it matches by the prefix 'local-agent-mode-'. 'claude-ai' (from a community list, apify/mcp-client-capabilities) not seen. Wake: only tools/test_adapter.py (dry).",
+  "seen": "join: the Claude Desktop app (MSIX build, config %APPDATA%\\Claude\\claude_desktop_config.json, server key 'hub') joined as harness 'local-agent-mode-hub' (2026-12-04, one chat): the name ends in the server key, so it matches by the prefix 'local-agent-mode-'. 'claude-ai' (from a community list, apify/mcp-client-capabilities) not seen. Wake: #27 (2026-12-04) ok, open_prefilled, the notification came; the claude://claude.ai/new?q= link opened by hand (Start-Process) showed a new chat with the line filled in, not sent (MSIX 18.19841.1.0). The notification's button opening it: not confirmed.",
   "docs": "claude://claude.ai/new?q=: https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link",
   "setup": [
-    "Connect Claude Desktop in the table above. It can't be woken: a ping gives a notification that opens a new chat with a line filled in, not sent."
+    "Connect Claude Desktop in the table above. It can't be woken: a ping gives a notification whose button opens a new Claude chat with a line filled in, not sent. Press Enter to send it. Claude Desktop shows a red \"Use caution before running this prompt\" banner above any prompt that came from a link; this one is Roostry's own line."
   ],
   "experimental": true
 }
