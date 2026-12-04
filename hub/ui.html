@@ -1274,8 +1274,8 @@ function block(text, files) {                  // a small, safe markdown: fenced
     part.replace(/^\n+|\n+$/g, '').split('\n').forEach(line => {
       let m;
       if ((m = line.match(/^#{1,4}\s+(.*)$/))) box.append(h('div', {class: 'ln h'}, inline(m[1], files)));
-      else if ((m = line.match(/^\s*(?:[-*]|\d+[.)])\s+(.*)$/)))
-        box.append(h('div', {class: 'ln li'}, '• ', inline(m[1], files)));
+      else if ((m = line.match(/^\s*([-*]|\d+[.)])\s+(.*)$/)))           // (a numbered item keeps its number)
+        box.append(h('div', {class: 'ln li'}, /\d/.test(m[1]) ? m[1].replace(')', '.') + ' ' : '• ', inline(m[2], files)));
       else box.append(h('div', {class: 'ln'}, inline(line, files)));
     });
   });
