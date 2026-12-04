@@ -126,6 +126,11 @@ def main():
                 'scratchpad and run `python tools/hub.py avatar <file.svg>` (`python tools/hub.py avatar --help` has '
                 'the rules). Keep it small; do not spend long on it.')
         if not st['listening'] and st.get('auto_listen', True):
+            time.sleep(2.5)                                    # (a listener just started, or reconnecting after the
+            again = turn.ask({'op': 'chat.state', 'agent': agent, 'label': label}, timeout=1.0)   # hub restarted)
+            if again and again.get('listening'):
+                st['listening'] = True
+        if not st['listening'] and st.get('auto_listen', True):
             todo = (todo + ' Also start' if todo else 'Start') + (' `python tools/hub.py listen` as a background command '
                     '(run_in_background), so a ping from another session or the user wakes this session.')
         if items:

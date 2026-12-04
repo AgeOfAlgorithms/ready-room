@@ -181,7 +181,7 @@ def listen(minutes):
             s.close()
         except (OSError, socket.timeout):
             pass
-        time.sleep(10)
+        time.sleep(2)                                          # (back soon after a hub restart)
     print('hub: no pings within %.0f min' % minutes)
     return 0
 
