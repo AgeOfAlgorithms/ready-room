@@ -72,6 +72,9 @@ def act(req):
     exe = agentapi()
     if not exe:
         return {'ok': False, 'error': 'agentapi not found: the bridge has to be started by Antigravity'}
+    gone = lookup(exe, conv)
+    if gone:
+        return {'ok': False, 'error': gone, 'gone': True}
     try:
         r = subprocess.run([exe, 'send-message', '--title=Roostry ping in %s' % room, conv, text], capture_output=True,
                            text=True, timeout=8, **NOWINDOW)
@@ -80,6 +83,38 @@ def act(req):
     if r.returncode:
         return {'ok': False, 'error': 'agentapi: ' + ' '.join((r.stdout or r.stderr or '').split())[:200]}
     return {'ok': True, 'mode': mode}
+
+
+LOG = os.path.join(os.environ.get('LOCALAPPDATA') or os.environ.get('XDG_DATA_HOME') or
+                   os.path.join(os.path.expanduser('~'), '.local', 'share'),
+                   'Roostry' if os.name == 'nt' else 'roostry', 'antigravity-bridge.log')
+GONE = re.compile(r'not[ _-]?found|no such|does not exist|doesn.t exist|unknown conversation|deleted', re.I)
+
+
+def note(line):
+    """the bridge's own log (the last 200 lines): what agentapi answered, to learn its replies"""
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        old = open(LOG, encoding='utf-8', errors='replace').read().splitlines()[-199:] if os.path.exists(LOG) else []
+        open(LOG, 'w', encoding='utf-8').write('\n'.join(old + [time.strftime('%m-%d %H:%M:%S ') + line]) + '\n')
+    except OSError:
+        pass
+
+
+def lookup(exe, conv):
+    """agentapi get-conversation-metadata (a documented command): '' if the conversation exists or the lookup
+    says nothing clear, else why it is gone"""
+    try:
+        r = subprocess.run([exe, 'get-conversation-metadata', conv], capture_output=True, text=True, timeout=8,
+                           encoding='utf-8', errors='replace', **NOWINDOW)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        note('lookup %s: %s' % (conv, type(e).__name__))
+        return ''
+    out = ' '.join(((r.stdout or '') + ' ' + (r.stderr or '')).split())
+    note('lookup %s: exit %d: %s' % (conv, r.returncode, out[:300]))
+    if r.returncode and GONE.search(out):
+        return 'gone: Antigravity has no conversation %s (%s)' % (conv, out[:160])
+    return ''
 
 
 def listen(harness, can):
@@ -95,8 +130,8 @@ def listen(harness, can):
             continue
         res = act(req)
         print('roostry bridge: wake #%s %s' % (wid, 'ok' if res.get('ok') else 'failed: %s' % res.get('error')), flush=True)
-        subprocess.run(HUB + ['wake-ack', wid, 'ok' if res.get('ok') else 'fail', res.get('mode') or '-',
-                              res.get('error') or ''], capture_output=True, timeout=10, **NOWINDOW)
+        subprocess.run(HUB + ['wake-ack', wid, 'ok' if res.get('ok') else 'fail', res.get('mode') or ('gone' if res.get(
+            'gone') else '-'), res.get('error') or ''], capture_output=True, timeout=10, **NOWINDOW)
     return feed.wait() or 1                                 # (the feed ended: let whoever started us start us again)
 
 

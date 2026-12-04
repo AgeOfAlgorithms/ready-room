@@ -83,10 +83,12 @@ json.dump({'pid': os.getpid(), 'sessionId': SID0, 'kind': 'interactive'},
           open(os.path.join(fake, 'sessions', '%d.json' % os.getpid()), 'w'))
 r = adapter({'session': SID0, 'sender': 'user', 'room': 'general'}, ROOSTRY_UNATTENDED='1', ROOSTRY_ADAPTER_DRY='1',
             CLAUDE_CONFIG_DIR=fake)
-check('an open session is never resumed (the link instead, with the reason)',
-      r.get('mode') == 'open_prefilled' and 'open' in (r.get('note') or ''), r)
-r = adapter({'session': SID0, 'sender': 'user', 'room': 'general'}, ROOSTRY_UNATTENDED='0', CLAUDE_CONFIG_DIR=fake)
-check('with the switch off: the link only', r.get('mode') == 'open_prefilled' and 'note' not in r, r)
+check('an open session is never resumed, and gets no link either (its hook delivers at the end of its turn)',
+      r.get('ok') and r.get('mode') == 'open_session' and 'open' not in r, r)
+empty = os.path.join(TMP, 'noclaude')
+os.makedirs(os.path.join(empty, 'sessions'))
+r = adapter({'session': SID0, 'sender': 'user', 'room': 'general'}, ROOSTRY_UNATTENDED='0', CLAUDE_CONFIG_DIR=empty)
+check('a closed session with the switch off: the link only', r.get('mode') == 'open_prefilled' and 'note' not in r, r)
 r = adapter({'session': 'not-a-session', 'sender': 'user', 'room': 'general'}, ROOSTRY_UNATTENDED='1',
             ROOSTRY_ADAPTER_DRY='1')
 check('a malformed session id is never resumed', r.get('mode') == 'open_prefilled' and 'not a Claude Code' in r.get('note', ''), r)

@@ -26,7 +26,9 @@ run in, is not part of the folder's settings and does not apply.) Not when the s
 ~/.claude/sessions/<pid>.json with a live pid: resuming it would split it) or wrote its transcript in the last 30 s.
 The binary: ROOSTRY_CLAUDE, else the newest VS Code extension's own, else `claude` on PATH. The resumed turn gets
 ROOSTRY_NO_REWAKE=1, so its rewake hook does not arm and the background process ends with the turn.
-open_prefilled: otherwise (or when a resume is refused) `wake` answers with the documented link that opens the session
+open_session: a session that is running (a live pid in ~/.claude/sessions) gets nothing from `wake`: an idle one
+has its rewake listener and never reaches here, a busy one gets the pings from its Stop hook at the end of the turn.
+open_prefilled: a closed session with the switch off (or when a resume is refused) `wake` answers with the documented link that opens the session
 in VS Code with a message filled in, not sent (vscode://anthropic.claude-code/open?session=<id>&prompt=<text>); the
 hub's notification offers it as a button.
 ROOSTRY_ADAPTER_DRY=1: checks everything but starts nothing.
@@ -189,6 +191,8 @@ def wake():
               % (who, req.get('room') or '?'))
     link = 'vscode://anthropic.claude-code/open?' + urllib.parse.urlencode({'session': sid, 'prompt': prompt},
                                                                             quote_via=urllib.parse.quote)
+    if session_open(sid):                                      # (open and busy: its Stop hook hands it the pings at the
+        return {'ok': True, 'mode': 'open_session'}            #  end of this turn - no link, no notification)
     if os.environ.get('ROOSTRY_UNATTENDED') == '1':
         res = (resume(sid) if re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', sid)
                else {'ok': False, 'error': 'not a Claude Code session id: %r' % sid[:40]})

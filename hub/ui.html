@@ -1869,6 +1869,7 @@ function family(a) {
 const famTag = a => { const f = family(a); return f ? h('span', {class: 'tag fam ' + f, title: 'model: ' + (a.model || a.folder_model)}, f) : null; };
 // (what a ping does when the agent is not listening: what its harness adapter can do - adapters/*/adapter.json)
 function wakeText(a) {
+  if (a.gone) return 'Its conversation no longer exists: the last wake found it gone. You can remove this agent from the list.';
   const w = a.wake || [], hn = a.harness ? ' (' + a.harness + ')' : '';
   const closed = w.includes('wake_closed') ? ' Closed, its adapter wakes it too.' :
     w.includes('open_prefilled') ? ' Closed, a notification offers a link that fills a line in, never sends it (opened in a window of another folder it is a new chat, not this session).' : ' Closed, a notification tells you.';

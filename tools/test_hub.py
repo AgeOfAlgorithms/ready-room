@@ -783,6 +783,20 @@ time.sleep(1)
 w = next((x for x in wakes() if x['id'] == req_.get('wake_id')), {})
 check('... and its answer is recorded, with the helper that took it', 'answered' in out and w.get('ok') == 1
       and w.get('mode') == 'wake_closed' and str(w.get('via') or '').startswith('helper pid'), (out, w))
+subprocess.run([PY, HUBCLI, 'who'], env=dict(BASE, HUB_AGENT='gonebot', HUB_HARNESS='testharness'), capture_output=True,
+               timeout=30)
+time.sleep(16)
+got2 = {}
+th4 = threading.Thread(target=lambda: got2.setdefault('line', feed.stdout.readline()), daemon=True)
+th4.start()
+hub(A, 'dm', 'gonebot', 'are you still there?')
+th4.join(15)
+req2 = json.loads(got2.get('line') or '{}')
+subprocess.run([PY, HUBCLI, 'wake-ack', str(req2.get('wake_id', 0)), 'fail', 'gone',
+                'gone: Antigravity has no conversation x (not found)'], env=penv, capture_output=True, timeout=30)
+time.sleep(1)
+gb = next((a for a in json.loads(http('/api/chat')[1])['agents'] if a['handle'] == 'gonebot'), {})
+check('a helper that finds the conversation gone: the agent is marked gone, for the user to remove', gb.get('gone') is True, gb)
 feed.kill()
 hub(A, 'dm', 'lonebot', 'anyone?')
 time.sleep(6)
