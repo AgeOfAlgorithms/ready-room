@@ -328,6 +328,20 @@ txt = r['result']['content'][0]['text']
 rows = [l.split()[0] for l in txt.splitlines()[1:] if l.startswith('@')]
 check('MCP: a conversation calling by the shared agent\'s new name gets its own agent and the name',
       'you are @gemini-shared' in txt and rows.count('@gemini-shared') == 1 and '@gemini' in rows, txt)
+mcp_main = mcp
+mcp = subprocess.Popen([PY, os.path.join(ROOT, 'hub', 'mcp_server.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                       text=True, env=dict(BASE, HUB_AGENT='gpt', ROOSTRY_SESSION='01a2415f-0000-7252-ad51-d1c2cb34e0ff'))
+rpc(30, 'initialize', {'protocolVersion': '2024-11-05', 'capabilities': {}, 'clientInfo': {'name': 'codex-mcp-client'}})
+rpc(31, 'tools/call', {'name': 'hub_join', 'arguments': {'name': 'pinned-codex'}})
+r = rpc(32, 'tools/call', {'name': 'hub_who', 'arguments': {'session': 'a9b9c867f640'}})
+txt = r['result']['content'][0]['text']
+pinned = next((a for a in json.loads(http('/api/chat')[1])['agents'] if a['handle'] == 'pinned-codex'), {})
+check('MCP: a conversation Roostry started (ROOSTRY_SESSION) is that agent, even when the model passes an older '
+      'session', 'you are @pinned-codex' in txt and pinned.get('id') == 'ext:gpt#01a2415f-0000-7252-ad51-d1c2cb34e0ff',
+      (txt[:200], pinned.get('id')))
+mcp.stdin.close()
+mcp.wait(10)
+mcp = mcp_main
 r = rpc(15, 'tools/list', {})
 check('MCP: every tool but hub_join asks for the session', all('session' in t['inputSchema']['required']
       for t in r['result']['tools'] if t['name'] != 'hub_join'), '')

@@ -160,6 +160,9 @@ SHARED = ('\n(note: no session given, so this call counted as the agent @%s that
           'shares. Call hub_join once and pass its session on every call to be your own agent.)')
 
 
+# (a conversation Roostry itself started - a woken Codex thread - has its id given in ROOSTRY_SESSION: every call is
+#  that agent, whatever session the model passes; it may remember an older one from earlier in the conversation)
+PINNED = re.sub(r'[^A-Za-z0-9_.-]', '-', os.environ.get('ROOSTRY_SESSION', '').strip())[:64]
 UUID = r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 
 
@@ -201,7 +204,7 @@ def codex_thread(a, tries=3):
 
 def run(name, a):
     if name == 'hub_join':
-        conv = clean(a.get('conversation_id'), 64)
+        conv = PINNED or clean(a.get('conversation_id'), 64)
         if HARNESS[0].lower().startswith('codex') and not re.fullmatch(UUID, conv):
             tid, model = codex_thread(a)                       # (Codex: its thread id, so a ping can resume it)
             if tid:
@@ -218,7 +221,7 @@ def run(name, a):
                 'this conversation when it ends; it ends with the pings, so answer them, then start it again):\n    %s'
                 % (me, session, '' if a.get('name') else ' Name yourself after your task with hub_rename.',
                    listen_cmd(session)))
-    session, me = clean(a.get('session'), 64), clean(a.get('me'), 40)
+    session, me = PINNED or clean(a.get('session'), 64), clean(a.get('me'), 40)
     be(session if len(session) >= 6 else None, me if len(me) >= 2 else None)
     out = _run(name, a)
     return out + (SHARED % NAME if AGENT[0] == 'ext:' + NAME else '')
