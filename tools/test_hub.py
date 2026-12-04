@@ -781,7 +781,8 @@ out = subprocess.run([PY, HUBCLI, 'wake-ack', str(req_.get('wake_id', 0)), 'ok',
                      capture_output=True, text=True, timeout=30).stdout
 time.sleep(1)
 w = next((x for x in wakes() if x['id'] == req_.get('wake_id')), {})
-check('... and its answer is recorded', 'answered' in out and w.get('ok') == 1 and w.get('mode') == 'wake_closed', (out, w))
+check('... and its answer is recorded, with the helper that took it', 'answered' in out and w.get('ok') == 1
+      and w.get('mode') == 'wake_closed' and str(w.get('via') or '').startswith('helper pid'), (out, w))
 feed.kill()
 hub(A, 'dm', 'lonebot', 'anyone?')
 time.sleep(6)

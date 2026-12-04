@@ -273,7 +273,7 @@ def wake_listen(harness, can):
         try:
             s = socket.create_connection(('127.0.0.1', turn.PORT), timeout=2)
             s.settimeout(30)
-            s.sendall((json.dumps(me({'op': 'chat.wake_listen', 'harness': harness, 'can': can})) + '\n').encode())
+            s.sendall((json.dumps(me({'op': 'chat.wake_listen', 'harness': harness, 'can': can, 'helper_pid': parent})) + '\n').encode())
             f = turn.Lines(s)
             while True:
                 line = f.get()

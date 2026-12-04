@@ -1015,7 +1015,8 @@ class Chat:
             if not harness:
                 return await reply({'error': 'wake-listen needs --harness'})
             gone = asyncio.ensure_future(reader.read(1))
-            await self.waker.serve_listener(harness, [str(c) for c in msg.get('can') or []], reply, gone)
+            via = 'helper pid %s' % int(msg['helper_pid']) if str(msg.get('helper_pid') or '').isdigit() else ''
+            await self.waker.serve_listener(harness, [str(c) for c in msg.get('can') or []], reply, gone, via)
         elif op == 'chat.wake_ack':
             ok = self.waker.ack(msg.get('wake_id') or 0, msg.get('ok'), str(msg.get('mode') or ''), msg.get('error'),
                                 msg.get('open'))
@@ -1249,10 +1250,11 @@ class Chat:
             return web.json_response({'usage': await self.waker.usage(0 if req.query.get('fresh') else 60)})
 
         async def wakes(req):                                   # (the last wake requests and what came of them)
-            rows = self.db.execute('SELECT id, agent, harness, reason, created, done, ok, mode, error FROM wakes '
+            rows = self.db.execute('SELECT id, agent, harness, reason, created, done, ok, mode, error, via FROM wakes '
                                    'ORDER BY id DESC LIMIT 50').fetchall()
             return web.json_response({'wakes': [{'id': r[0], 'name': self.handle(r[1]), 'harness': r[2], 'reason': r[3],
-                                                 'created': r[4], 'done': r[5], 'ok': r[6], 'mode': r[7], 'error': r[8]}
+                                                 'created': r[4], 'done': r[5], 'ok': r[6], 'mode': r[7], 'error': r[8],
+                                                 'via': r[9]}
                                                 for r in rows]})
 
         return [web.get('/api/usage', usage), web.get('/api/wakes', wakes), web.get('/api/chat', poll), web.post('/api/chat/send', send), web.post('/api/chat/new', new), web.post('/api/chat/rename', rename), web.post('/api/chat/invite', invite), web.get('/api/avatar', picture), web.post('/api/avatar/ask', picture_ask),

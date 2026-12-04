@@ -60,6 +60,8 @@ class Wake:
                 room INT, sender TEXT, reason TEXT, msg_ids TEXT, created REAL, done REAL, ok INT, mode TEXT,
                 error TEXT);
         ''')
+        if 'via' not in [r[1] for r in self.db.execute('PRAGMA table_info(wakes)')]:
+            self.db.execute('ALTER TABLE wakes ADD COLUMN via TEXT')      # (which pull helper took it)
         self.db.commit()
 
     # -- making requests -------------------------------------------------------------------------------------------
@@ -135,7 +137,8 @@ class Wake:
         if subs:                                                       # (pull: a connected bridge)
             fut = asyncio.get_running_loop().create_future()
             self.acks[req['wake_id']] = fut
-            q, can = subs[-1]                                          # (the newest bridge only: two would both deliver)
+            q, can, via = subs[-1]                                     # (the newest bridge only: two would both deliver)
+            self.db.execute('UPDATE wakes SET via=? WHERE id=?', (via, req['wake_id']))
             q.put_nowait(req)
             try:
                 return await asyncio.wait_for(fut, ACK_SECS)
@@ -186,7 +189,7 @@ class Wake:
         if not subs and spec:
             subs = self.subs.get(spec['harness']) or []
         if subs:
-            return sorted({c for _, cn in subs for c in cn}), True
+            return sorted({c for _, cn, _v in subs for c in cn}), True
         return adapters.can(spec, self.cfg()) if spec and spec.get('kind', 'push') == 'push' else [], False
 
     def finish(self, wid, ok, mode, error=None):
@@ -196,10 +199,11 @@ class Wake:
         self.log('wake #%d: %s%s' % (wid, mode or ('ok' if ok else 'failed'), (' (%s)' % error) if error else ''))
 
     # -- the pull adapters' side (hub.py wake-listen / wake-ack) ----------------------------------------------------
-    async def serve_listener(self, harness, can, send, gone):
-        """a pull adapter is connected: send it the requests for its harness until it goes away"""
+    async def serve_listener(self, harness, can, send, gone, via=''):
+        """a pull adapter is connected: send it the requests for its harness until it goes away (via: which helper
+        it is, recorded on each wake it takes)"""
         q = asyncio.Queue()
-        entry = (q, tuple(can))
+        entry = (q, tuple(can), via)
         self.subs.setdefault(harness, []).append(entry)
         try:
             await send({'ok': True, 'harness': harness})
