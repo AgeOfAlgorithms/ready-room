@@ -217,8 +217,11 @@ the user's yes); OpenCode - its own plan from its local server. Gemini CLI, Clin
   click-to-open previews (only screenshots); per-process VRAM checked against a known figure.
 - Seen (`tools/test_rewake.py`, headless Claude Code 2.0.50 and 2.1.334): the rewake Stop hook wakes an idle session
   once, re-arms after the turn, and ends with the session. Seen by gemini-wake-research: `agentapi send-message`
-  wakes a closed Antigravity conversation, also one from before an app restart. Not seen yet: the rewake hook in the
-  VS Code window; the notification on screen (PowerShell shows it without error); an Antigravity sidecar starting.
+  wakes a closed Antigravity conversation, also one from before an app restart. Seen through Roostry (2026-12-04): a
+  DM to an idle Antigravity agent with no listener made a wake request that the antigravity bridge (a background
+  command in another Antigravity conversation) delivered in 3 s; the agent answered by itself. The rewake hook in the
+  VS Code window: seen by Ami (2026-12-03). Not seen yet: the notification on screen (PowerShell shows it without
+  error). Did not work: an Antigravity plugin sidecar (never started; every Antigravity process here is agy.exe).
 - Not built: vector search; the graph down to single files; writing the
   Roostry rules into a joined folder's AGENTS.md / GEMINI.md (offered to the user, not decided).
 
