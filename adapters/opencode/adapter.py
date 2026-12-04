@@ -56,7 +56,18 @@ def server():
             return 'http://127.0.0.1:%d' % p
         except (urllib.error.URLError, OSError):
             continue
-    return 'http://127.0.0.1:4096'
+    return DEFAULT
+
+
+DEFAULT = 'http://127.0.0.1:4096'                              # (opencode serve's default port, when no app server is found)
+
+
+def missing(url, e):
+    """the error for a server that did not answer"""
+    if url == DEFAULT and not os.environ.get('ROOSTRY_OPENCODE_URL'):
+        return ("OpenCode's server is not running (no OpenCode process listening; nothing at the default %s either). "
+                "Opening the OpenCode app starts it." % url)
+    return 'no OpenCode server at %s: %s' % (url, e)
 
 
 def headers():
@@ -99,7 +110,7 @@ def wake(req):
         return {'ok': False, 'error': 'OpenCode\'s server at %s answered %d%s' % (
             url, e.code, ' (its password: service.json / OPENCODE_SERVER_PASSWORD)' if e.code == 401 else '')}
     except (urllib.error.URLError, OSError) as e:
-        return {'ok': False, 'error': 'no OpenCode server at %s: %s' % (url, e)}
+        return {'ok': False, 'error': missing(url, e)}
     return {'ok': True, 'mode': 'wake_closed'}
 
 
