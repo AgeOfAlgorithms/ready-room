@@ -49,6 +49,7 @@ class Chat:
         self.turn_end = {}                     # agent -> when its last turn ended (the Stop hook says so)
         self.declared = {}                     # agent -> (since, what): 'working on it', said by the agent itself
         self.listeners = {}                   # agent -> set of futures (waiting `listen` connections)
+        self.hook_listener = {}               # agent -> the future of its hook-armed listener (one at a time)
         self.db.executescript('''
             CREATE TABLE IF NOT EXISTS agents (agent TEXT PRIMARY KEY, handle TEXT, kind TEXT, last REAL);
             CREATE TABLE IF NOT EXISTS rooms (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, topic TEXT,
@@ -991,13 +992,23 @@ class Chat:
             items = self.inbox(me)
             if not items:
                 fut = asyncio.get_running_loop().create_future()
+                if msg.get('hook'):                           # (a harness hook arms a listener at every turn end: the
+                    old = self.hook_listener.get(me)          #  newest one takes over, so one ping wakes once)
+                    if old and not old.done():
+                        old.set_result('superseded')
+                    self.hook_listener[me] = fut
                 self.listeners.setdefault(me, set()).add(fut)
                 gone = asyncio.ensure_future(reader.read(1))
                 await asyncio.wait({fut, gone}, return_when=asyncio.FIRST_COMPLETED)
                 self.listeners.get(me, set()).discard(fut)
+                if self.hook_listener.get(me) is fut:
+                    self.hook_listener.pop(me, None)
                 if not fut.done():
                     return                                    # (the listener went away)
                 gone.cancel()
+                if fut.result() == 'superseded':
+                    await reply({'items': [], 'superseded': True})
+                    return
                 await asyncio.sleep(0.3)                      # (several pings of one message arrive together)
                 items = self.inbox(me)
             await reply({'items': items})

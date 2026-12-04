@@ -161,13 +161,24 @@ def items(found):
     print('reply with: python tools/hub.py say <room> "..."   (rooms above: %s)' % ', '.join(rooms))
 
 
-def listen(minutes):
+def listen(minutes, rewake=False):
+    """wait for pings, print them, exit. rewake: run as a Claude Code hook with asyncRewake (the harness arms it at
+    every turn end and at session start): the pings go to stderr with exit code 2, which wakes the session even when
+    it is idle; a newer hook listener of the same session ends this one quietly (exit 0)"""
+    if rewake:
+        try:                                                   # (the hook's input names the session)
+            sid = str(json.loads(sys.stdin.read() or '{}').get('session_id') or '')
+        except ValueError:
+            sid = ''
+        if sid:
+            os.environ['CLAUDE_CODE_SESSION_ID'] = sid
+        sys.stdout = sys.stderr                                # (what the session is shown: stderr)
     t0 = time.time()
     while time.time() - t0 < minutes * 60:
         try:                                                   # (never starts the hub: it waits for it)
             s = socket.create_connection(('127.0.0.1', turn.PORT), timeout=2)
             s.settimeout(30)
-            s.sendall((json.dumps(me({'op': 'chat.listen'})) + '\n').encode())
+            s.sendall((json.dumps(me(dict({'op': 'chat.listen'}, **({'hook': True} if rewake else {})))) + '\n').encode())
             f = turn.Lines(s)
             while time.time() - t0 < minutes * 60:
                 line = f.get()
@@ -175,16 +186,21 @@ def listen(minutes):
                     continue
                 if not line:
                     break                                      # the hub went away: listen again
-                found = json.loads(line).get('items') or []
+                r = json.loads(line)
+                if r.get('superseded'):
+                    return 0
+                found = r.get('items') or []
                 if found:
                     items(found)
-                    return 0
+                    sys.stdout.flush()
+                    return 2 if rewake else 0
                 break
             s.close()
         except (OSError, socket.timeout):
             pass
         time.sleep(2)                                          # (back soon after a hub restart)
-    print('hub: no pings within %.0f min' % minutes)
+    if not rewake:
+        print('hub: no pings within %.0f min' % minutes)
     return 0
 
 
@@ -224,7 +240,7 @@ def main():
         else:
             print('hub: no unread pings')
     elif c == 'listen':
-        return listen(float(a[a.index('--minutes') + 1]) if '--minutes' in a else 10080.0)
+        return listen(float(a[a.index('--minutes') + 1]) if '--minutes' in a else 10080.0, rewake='--rewake' in a)
     elif c == 'new' and len(a) >= 2:
         topic = a[a.index('--topic') + 1] if '--topic' in a else ''
         invite = a[a.index('--invite') + 1].split(',') if '--invite' in a else []

@@ -1482,8 +1482,17 @@ function inviteTo(r) {
   };
   $('invitedlg').showModal();
 }
+// The messages stay pinned to the bottom while the user has not scrolled up: pictures, documents and cards that
+// finish loading after the jump, and the progress line or the question bar appearing, change the heights later.
+let pinBottom = true;
+const pinNow = () => { const b = $('msgs'); if (pinBottom && !chat.searching) b.scrollTop = b.scrollHeight; };
+const pinSizes = new ResizeObserver(pinNow);
+$('msgs').addEventListener('scroll', () => { const b = $('msgs'); pinBottom = b.scrollHeight - b.scrollTop - b.clientHeight < 40; });
+pinSizes.observe($('msgs'));
+new MutationObserver(ms => { ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) pinSizes.observe(n); })); pinNow(); })
+  .observe($('msgs'), {childList: true});
 function openRoom(id) {
-  chat.room = id; chat.last = 0; chat.prev = null; chat.searching = false; chat.loaded = false;
+  chat.room = id; chat.last = 0; chat.prev = null; chat.searching = false; chat.loaded = false; pinBottom = true;
   localStorage.setItem('room', id);
   $('msgs').replaceChildren();
   last.side = null; sidebar(); header(); pollChat(); $('box').focus();
