@@ -13,6 +13,36 @@ import time
 
 from aiohttp import web
 
+def yaml_with_hub(text, e):
+    """Continue's config.yaml with the hub in its mcpServers list (stdlib only, so by text): an earlier hub item is
+    replaced, the list's own indentation is kept, the rest of the file is left as it was"""
+    lines = text.splitlines()
+    for i, l in enumerate(lines):                              # (drop an earlier hub item: its line and the deeper ones)
+        m = re.match(r'^(\s*)-\s*name:\s*"?hub"?\s*$', l)
+        if m:
+            ind, j = len(m.group(1)), i + 1
+            while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > ind):
+                j += 1
+            del lines[i:j]
+            break
+    key = next((i for i, l in enumerate(lines) if re.match(r'^mcpServers:\s*(\[\s*\])?\s*$', l)), None)
+    ind = 2
+    if key is not None:
+        lines[key] = 'mcpServers:'
+        nxt = next((l for l in lines[key + 1:] if l.strip()), '')
+        if nxt.lstrip().startswith('-'):
+            ind = len(nxt) - len(nxt.lstrip())
+    p, q = ' ' * ind, json.dumps
+    block = ['%s- name: hub' % p, '%s  command: %s' % (p, q(e['command'])), '%s  args:' % p]
+    block += ['%s    - %s' % (p, q(a)) for a in e['args']]
+    block += ['%s  env:' % p] + ['%s    %s: %s' % (p, k, q(v)) for k, v in e['env'].items()]
+    if key is None:
+        lines += ([''] if lines and lines[-1].strip() else []) + ['mcpServers:']
+        key = len(lines) - 1
+    lines[key + 1:key + 1] = block
+    return '\n'.join(lines) + '\n'
+
+
 THEMES = ('pine', 'pine-dark', 'pressroom', 'pressroom-dark', 'brass', 'brass-dark', 'midnight', 'signal', 'daylight',
           'system')
 OLD_THEMES = {'paper': 'pressroom', 'deck': 'brass-dark', 'dark': 'midnight', 'light': 'daylight'}   # (removed: the
@@ -181,7 +211,12 @@ class Folders:
                 ('codex', 'OpenAI Codex CLI (GPT)', os.path.join(home, '.codex', 'config.toml'), 'toml', 'gpt'),
                 ('cursor', 'Cursor', os.path.join(home, '.cursor', 'mcp.json'), 'json', 'cursor'),
                 ('windsurf', 'Windsurf', os.path.join(home, '.codeium', 'windsurf', 'mcp_config.json'), 'json', 'windsurf'),
-                ('claude-desktop', 'Claude Desktop', os.path.join(roam, 'Claude', 'claude_desktop_config.json'), 'json', 'claude-desktop')]
+                ('claude-desktop', 'Claude Desktop', os.path.join(roam, 'Claude', 'claude_desktop_config.json'), 'json', 'claude-desktop'),
+                # (2026-12-03, from their docs; none installed on the dev PC, so not tried)
+                ('opencode', 'OpenCode', os.path.join(home, '.config', 'opencode', 'opencode.json'), 'opencode', 'opencode'),
+                ('cline', 'Cline (VS Code)', os.path.join(roam or os.path.join(home, '.config'), 'Code', 'User', 'globalStorage',
+                                                           'saoudrizwan.claude-dev', 'settings', 'cline_mcp_settings.json'), 'json', 'cline'),
+                ('continue', 'Continue', os.path.join(home, '.continue', 'config.yaml'), 'yaml', 'continue')]
 
     def cli_cmd(self):
         """how an agent runs the chat command: the build itself, or python and the script"""
@@ -213,6 +248,15 @@ class Folders:
             elif fmt == 'toml' and '[mcp_servers.hub]' in text:
                 m = re.search(r'HUB_AGENT\s*=\s*"([^"]+)"', text)
                 name = m.group(1) if m else '?'
+            elif fmt == 'opencode' and text:
+                try:
+                    hub = (json.loads(text).get('mcp') or {}).get('servers', {}).get('hub')
+                    name = ((hub.get('environment') or {}).get('HUB_AGENT') or '?') if hub else ''
+                except (ValueError, AttributeError):
+                    name = '?' if '"hub"' in text else ''
+            elif fmt == 'yaml' and re.search(r'^\s*-\s*name:\s*"?hub"?\s*$', text, re.M):
+                m = re.search(r'HUB_AGENT:\s*"?([^"\n]+)"?', text)
+                name = m.group(1).strip() if m else '?'
             apps.append({'id': aid, 'name': title, 'path': path, 'found': here, 'agent': name, 'usual': usual})
         e = self.mcp_entry('NAME')
         return {'apps': apps, 'entry': e, 'cli': os.path.join(self.root, 'tools', 'hub.py').replace(os.sep, '/'), 'cli_cmd': self.cli_cmd(),
@@ -237,6 +281,16 @@ class Folders:
                 return 'its config file is not valid JSON; fix that first'
             d.setdefault('mcpServers', {})['hub'] = e
             json.dump(d, open(path, 'w', encoding='utf-8'), indent=2)
+        elif fmt == 'opencode':                                # (mcp.servers.<name>: type local, command as a list)
+            try:
+                d = json.loads(text) if text.strip() else {'$schema': 'https://opencode.ai/config.json'}
+            except ValueError:
+                return 'its config file has comments (JSONC); add the entry by hand (the block below)'
+            d.setdefault('mcp', {}).setdefault('servers', {})['hub'] = {
+                'type': 'local', 'command': [e['command']] + e['args'], 'environment': e['env']}
+            json.dump(d, open(path, 'w', encoding='utf-8'), indent=2)
+        elif fmt == 'yaml':
+            open(path, 'w', encoding='utf-8').write(yaml_with_hub(text, e))
         else:
             block = '[mcp_servers.hub]\ncommand = "%s"\nargs = ["%s"]\nenv = { HUB_AGENT = "%s" }\n' % (e['command'], e['args'][0], name)
             text = re.sub(r'\[mcp_servers\.hub\]\n(?:(?!\[).*\n?)*', '', text).rstrip('\n')

@@ -26,6 +26,7 @@
                                                       dialog; waits for the answer (9 min by default, --wait 0: not
                                                       at all) and prints it; a later answer arrives as a ping
     python tools/hub.py answer <id>                   the answer to a question asked earlier, if there is one
+    python tools/hub.py withdraw <id> [why]           take back a question of yours nobody answered (no longer needed)
     python tools/hub.py working [what]                show 'working on it' beside your name (any harness; Claude Code
                                                       sessions are seen working by themselves); your next message in a
                                                       room, `done`, or 10 minutes end it
@@ -310,6 +311,9 @@ def main():
     elif c == 'answer' and len(a) >= 2:
         r = call({'op': 'chat.answer_of', 'id': int(a[1].lstrip('#'))})
         print('answer: %s' % r['answer'] if r['answered'] else 'hub: not answered yet: %s' % r['question'])
+    elif c == 'withdraw' and len(a) >= 2:
+        call({'op': 'chat.withdraw', 'id': int(a[1].lstrip('#')), 'why': ' '.join(a[2:])})
+        print('hub: question #%s withdrawn' % a[1].lstrip('#'))
     elif c == 'model' and len(a) >= 2:
         call({'op': 'chat.name', 'model': a[1]})
         print('hub: noted, you run on %s' % a[1])

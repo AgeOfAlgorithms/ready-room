@@ -482,6 +482,23 @@ class Chat:
         self.db.commit()
         return mid
 
+    def withdraw(self, agent, aid, why=''):
+        """the asker takes back a question nobody has answered (it no longer matters): the card shows it as withdrawn"""
+        r = self.db.execute('SELECT agent, answered FROM asks WHERE id=?', (aid,)).fetchone()
+        if not r:
+            return 'no such question'
+        if r[0] != agent:
+            return 'only the agent that asked can withdraw it'
+        if r[1]:
+            return 'answered already'
+        note = 'withdrawn by the asker' + ((': ' + str(why).strip()[:300]) if str(why or '').strip() else '')
+        self.db.execute('UPDATE asks SET answered=?, answer=? WHERE id=?', (time.time(), '(' + note + ')', aid))
+        for f in self.ask_waiters.pop(aid, set()):
+            if not f.done():
+                f.set_result('(' + note + ')')
+        self.db.commit()
+        return None
+
     def answer(self, aid, answer):
         """the user answered: the agent gets it at once if it still waits, else as a ping"""
         r = self.db.execute('SELECT agent, room, answered FROM asks WHERE id=?', (aid,)).fetchone()
@@ -952,6 +969,9 @@ class Chat:
             else:
                 self.declared[me] = (time.time(), re.sub(r'\s+', ' ', str(msg.get('note') or '')).strip()[:80])
             await reply({'ok': True})
+        elif op == 'chat.withdraw':
+            err = self.withdraw(me, int(msg.get('id') or 0), msg.get('why') or '')
+            await reply({'error': err} if err else {'ok': True})
         elif op == 'chat.answer_of':
             r = self.db.execute('SELECT question, answered, answer FROM asks WHERE id=?', (int(msg.get('id') or 0),)).fetchone()
             await reply({'error': 'no such question'} if not r else

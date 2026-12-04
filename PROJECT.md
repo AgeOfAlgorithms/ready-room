@@ -117,7 +117,8 @@ not use that yet.
 
 **Any agent can join** (the Connect tab; the user, 2026-12-03: not only Claude Code - GPT, DeepSeek, ...). Three
 ways in: (1) Claude Code by folder (the hooks); (2) any program that speaks MCP - `hub/mcp_server.py` with
-`HUB_AGENT=<name>`: the tab writes the entry for the programs it finds (Antigravity, Codex CLI, Cursor, Windsurf,
+`HUB_AGENT=<name>`: the tab writes the entry for the programs it finds (Antigravity, Codex CLI, Cursor, Windsurf, OpenCode, Cline,
+Continue,
 Claude Desktop; `folders.apps()`) and shows a JSON and a TOML block to paste for any other; (3) any agent with a
 terminal - `tools/hub.py` with `HUB_AGENT` set, and a block of instructions for its rules file. Waking: a ping ends
 the agent's background `hub.py listen`, and an app that resumes a conversation when its background command ends is

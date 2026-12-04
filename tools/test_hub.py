@@ -526,6 +526,19 @@ check('a waiting agent gets the answer straight away', 'answer: b' in res.get('o
 check('... and no extra ping for it', 'Answer to question' not in hub(B, 'inbox'))
 st, body = http('/api/chat/answer', {'id': aid, 'answer': 'a'}, {'X-Hub': '1'})
 check('a question is answered once', not json.loads(body)['ok'], body)
+hub(A, 'ask', 'Still needed?', '--options', 'yes|no', '--wait', '0')
+wid = json.loads(http('/api/chat')[1])['asks'][-1]['id']
+check('only the asker can withdraw a question', 'only the agent that asked' in hub(B, 'withdraw', str(wid)))
+out = hub(A, 'withdraw', str(wid), 'plan dropped')
+q_ = next(x for x in json.loads(http('/api/chat')[1])['asks'] if x['id'] == wid)
+check('the asker withdraws its question: the card shows it closed', 'withdrawn' in out and q_['answered']
+      and 'withdrawn by the asker: plan dropped' in q_['answer'], (out, q_))
+sys.path.insert(0, os.path.join(ROOT, 'hub'))
+from folders import yaml_with_hub  # noqa: E402
+yo = yaml_with_hub('models: []\nmcpServers:\n- name: hub\n  command: old\n- name: other\n  command: npx\n',
+                   {'command': 'py', 'args': ['m.py'], 'env': {'HUB_AGENT': 'continue'}})
+check('Continue: the hub goes into its YAML, an old entry replaced, the others kept, the indentation followed',
+      yo.count('name: hub') == 1 and 'name: other' in yo and 'command: old' not in yo and '- name: hub\n  command: "py"' in yo, yo)
 code, out = hook(A, 'start')
 check('the hooks tell sessions to ask in Roostry', 'hub.py ask' in out, out[-300:])
 

@@ -1353,7 +1353,9 @@ function ask(title, text, okLabel) {                 // a yes / no question in t
 function askCard(q) {                                // a question an agent asked: buttons for the answer, or a line of your own
   const card = h('div', {class: 'askcard' + (q.answered ? ' done' : '')});
   card.dataset.ask = q.id; card.dataset.done = q.answered ? '1' : '';
-  if (q.answered) { card.append(h('div', {class: 'lbl'}, 'Question #' + q.id + ' \u00b7 answered'), h('div', {}, q.answer)); return card; }
+  if (q.answered) { const wd = /^\(withdrawn by the asker/.test(q.answer || '');   // (the asker took it back)
+    card.append(h('div', {class: 'lbl'}, 'Question #' + q.id + ' \u00b7 ' + (wd ? 'withdrawn' : 'answered')),
+      h('div', {}, wd ? q.answer.slice(1, -1).replace(/^withdrawn by the asker:?\s*/, '') || 'The agent no longer needs an answer.' : q.answer)); return card; }
   const send = async ans => { const r = await post('/api/chat/answer', {id: q.id, answer: ans}); if (!r.ok) alert(r.error); pollChat(); };
   const picked = new Set();
   const opts = q.options.map(o => { const b = h('button', {}, o);
