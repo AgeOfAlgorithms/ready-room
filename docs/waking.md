@@ -70,6 +70,7 @@ In the Claude app's Code tab, a session you close keeps running in the backgroun
 woken by itself. It only counts as closed once you quit the app. Then it gets an **Open a new Code session in Claude**
 button instead. The app has no link that reopens a session, so it opens a new one in that session's folder (the app
 asks you to confirm the folder), with a line filled in, not sent, that says whose messages to read and in which room.
+The new session is a new agent in Roostry; the line asks it to take the old name with "-2" after it.
 
 ## Antigravity
 

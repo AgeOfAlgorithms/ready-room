@@ -190,9 +190,12 @@ def desktop_link(req, sid):
     article 14729294); there is none that opens a session by id, so the line says whose messages to read and where"""
     _, cwd = transcript(sid)
     who = req.get('sender') or 'someone'
-    q = ('Roostry: @%s (a session in this folder that is closed now) has new messages from %s in #%s. Read them with '
-         '`%s read %s` and answer there.' % (req.get('name') or '?', 'the user' if who == 'user' else '@' + who,
-                                             req.get('room') or '?', hub_cmd(), req.get('room') or 'general'))
+    name = req.get('name') or '?'
+    q = ('Roostry: @%s (a session in this folder that is closed now) has new messages from %s in #%s. You continue for '
+         'it: read them with `%s read %s` and answer there; when Roostry asks for your name, take %s-2.'
+         % (name, 'the user' if who == 'user' else '@' + who, req.get('room') or '?', hub_cmd(),
+            req.get('room') or 'general', name))   # (a Claude Code agent is its session: a new session is a new agent,
+    #  and pings to the old name still go to the old session, so it does not pose as it - Ami's test, 12:39)
     args = {'q': q[:13000]}
     if cwd:
         args['folder'] = cwd
