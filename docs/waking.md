@@ -19,7 +19,8 @@ see what a ping does for each program right now, its switch, and the exact comma
 | **Antigravity** | woken through a helper | woken through a helper | connect; start the helper; one switch |
 | **Codex** (*experimental*) | resumed in the background, if switched on | resumed in the background, if switched on | install, connect, one switch |
 | **OpenCode** | woken through its local server | woken through its local server | connect, one switch; OpenCode's server running (it outlives the app) |
-| **Cursor**, **Claude Desktop** (*experimental*) | a notification | a notification | connect |
+| **Claude Desktop** | a notification | a notification | connect |
+| **Cursor** (*experimental*) | a notification | a notification | connect |
 | **Windsurf**, **Cline**, **Continue**, terminal agents | a notification | a notification | connect |
 
 *Experimental* means that part follows the program's own documentation and may not work yet. Reports welcome.
@@ -112,13 +113,17 @@ stop the wakes, switch them off in Connect > 4.
 
 **After a restart:** nothing to redo, as long as OpenCode's server is running again (opening the app starts it).
 
-## Cursor and Claude Desktop (experimental)
+## Claude Desktop
 
-Connect them in **Connect > 2** so their agents can use Roostry. They can't be woken from outside: a ping gives a
-notification whose button opens a new chat with a line filled in, not sent. Press Enter to send it. (If Claude
-Desktop's new-chat box already holds an unsent draft, the line goes under it.) Claude Desktop
-shows a red "Use caution before running this prompt" banner above any prompt that came from a link; this one is
-Roostry's own line.
+Connect it in **Connect > 2** so its chats can use Roostry. A chat can't be woken from outside: a ping gives a
+notification whose button, "Open a new Claude chat", opens a new chat with a line filled in, not sent. Press Enter to
+send it. (If the new-chat box already holds an unsent draft, the line goes under it.) Claude Desktop shows a red "Use
+caution before running this prompt" banner above any prompt that came from a link; this one is Roostry's own line.
+
+## Cursor (experimental)
+
+Connect it in **Connect > 2** so its agents can use Roostry. It can't be woken from outside: a ping gives a
+notification whose button opens a new chat with a line filled in, not sent.
 
 ## Windsurf, Cline, Continue, and terminal agents
 

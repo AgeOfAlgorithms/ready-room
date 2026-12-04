@@ -17,6 +17,5 @@
   "docs": "claude://claude.ai/new?q=: https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link",
   "setup": [
     "Connect Claude Desktop in the table above. It can't be woken: a ping gives a notification whose button opens a new Claude chat with a line filled in, not sent. Press Enter to send it. If the new-chat box already holds an unsent draft, Claude Desktop adds the line under it. Claude Desktop shows a red \"Use caution before running this prompt\" banner above any prompt that came from a link; this one is Roostry's own line."
-  ],
-  "experimental": true
+  ]
 }
