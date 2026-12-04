@@ -112,20 +112,22 @@ def session_open(sid):
     return False
 
 
-def transcript(sid):
-    """the session's transcript and the folder it ran in (its own record, not what the hub last heard)"""
+def transcript(sid, want='cwd'):
+    """the session's transcript and the folder it ran in (its own record, not what the hub last heard); want=
+    'entrypoint': what it ran in instead ('claude-vscode', 'claude-desktop' for the Claude app's Code tab, 'cli' ...:
+    every transcript line carries it, seen with Claude Code 2.1.335)"""
     for f in glob.glob(os.path.join(claude_home(), 'projects', '*', sid + '.jsonl')):
-        cwd = ''
+        val = ''
         try:
             for line in open(f, encoding='utf-8', errors='replace'):
-                if '"cwd"' in line:
+                if '"%s"' % want in line:
                     try:
-                        cwd = json.loads(line).get('cwd') or cwd
+                        val = json.loads(line).get(want) or val
                     except ValueError:
                         pass
         except OSError:
             continue
-        return f, cwd
+        return f, val
     return None, ''
 
 
@@ -178,6 +180,23 @@ def resume(sid):
 LINK = {'ok': True, 'mode': 'open_prefilled', 'open_label': 'Open a chat in VS Code',
         'open_hint': ("Fills in a line, never sends it. Only in a window of that session's folder is it that session; "
                       "elsewhere it is a new chat. VS Code asks once before opening links.")}
+DESKTOP_LINK = {'ok': True, 'mode': 'open_prefilled', 'open_label': 'Open a new Code session in Claude',
+                'open_hint': ("A session of the Claude app's Code tab: the app cannot reopen it by link, so this opens a "
+                              "new one in its folder (the app asks to confirm the folder), with a line filled in, not sent.")}
+
+
+def desktop_link(req, sid):
+    """the Claude app's documented link for a new Code session (claude://code/new?q=&folder=: support.claude.com
+    article 14729294); there is none that opens a session by id, so the line says whose messages to read and where"""
+    _, cwd = transcript(sid)
+    who = req.get('sender') or 'someone'
+    q = ('Roostry: @%s (a session in this folder that is closed now) has new messages from %s in #%s. Read them with '
+         '`%s read %s` and answer there.' % (req.get('name') or '?', 'the user' if who == 'user' else '@' + who,
+                                             req.get('room') or '?', hub_cmd(), req.get('room') or 'general'))
+    args = {'q': q[:13000]}
+    if cwd:
+        args['folder'] = cwd
+    return dict(DESKTOP_LINK, open='claude://code/new?' + urllib.parse.urlencode(args, quote_via=urllib.parse.quote))
 
 
 def wake():
@@ -193,13 +212,15 @@ def wake():
                                                                             quote_via=urllib.parse.quote)
     if session_open(sid):                                      # (open and busy: its Stop hook hands it the pings at the
         return {'ok': True, 'mode': 'open_session'}            #  end of this turn - no link, no notification)
+    fallback = (desktop_link(req, sid) if transcript(sid, 'entrypoint')[1] == 'claude-desktop'   # (the Claude app's
+                else dict(LINK, open=link))                    #  Code tab, not VS Code: its own link)
     if os.environ.get('ROOSTRY_UNATTENDED') == '1':
         res = (resume(sid) if re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', sid)
                else {'ok': False, 'error': 'not a Claude Code session id: %r' % sid[:40]})
         if res.get('ok'):
             return res
-        return dict(LINK, open=link, note=res.get('error'))
-    return dict(LINK, open=link)
+        return dict(fallback, note=res.get('error'))
+    return fallback
 
 
 def me_command(arg):

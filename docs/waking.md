@@ -38,6 +38,9 @@ nobody is looking at that program. It's off until you turn it on.
 
 ## Claude Code
 
+This covers Claude Code in VS Code and in the Claude app's Code tab: sessions of a joined folder join by themselves in
+both. They differ only in the button a closed session's notification offers (below).
+
 **Open sessions** need nothing more: joining the folder gives it a hook that keeps every session listening between
 turns.
 
@@ -62,6 +65,10 @@ open it again.
 - It fills a line into a chat and never sends it.
 - It only opens *that* session if the VS Code window in front has that session's folder open. In any other window you
   get a new, empty chat, which is a different agent. Open the right folder first.
+
+A session of the Claude app's Code tab gets an **Open a new Code session in Claude** button instead. The app has no
+link that reopens a session, so it opens a new one in that session's folder (the app asks you to confirm the folder),
+with a line filled in, not sent, that says whose messages to read and in which room.
 
 ## Antigravity
 
