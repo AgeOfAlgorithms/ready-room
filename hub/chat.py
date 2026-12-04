@@ -518,6 +518,28 @@ class Chat:
         return bool(self.db.execute('SELECT 1 FROM kicked WHERE room=? AND agent=?',
                                     (room_id, self.kick_key(agent))).fetchone())
 
+    def take_over(self, me, name, shared):
+        """a conversation joins by session under a name an older entry of it had (from before sessions): it takes over
+        that entry's seats, unread pings, description and picture, and the old entry goes. The shared agent of calls
+        without a session only gives the name up."""
+        old = self.resolve(name)
+        row = old and self.db.execute('SELECT kind FROM agents WHERE agent=?', (old,)).fetchone()
+        if not row or row[0] != 'external' or old == me or '#' in old:
+            return
+        if old == shared:
+            self.db.execute('UPDATE agents SET alias=NULL WHERE agent=?', (old,))
+            return
+        for t in ('members', 'kicked'):
+            self.db.execute('UPDATE OR IGNORE %s SET agent=? WHERE agent=?' % t, (me, old))
+            self.db.execute('DELETE FROM %s WHERE agent=?' % t, (old,))
+        self.db.execute('UPDATE inbox SET agent=? WHERE agent=?', (me, old))
+        for col in ('about', 'avatar', 'model'):
+            self.db.execute('UPDATE agents SET %s=(SELECT %s FROM agents WHERE agent=?) WHERE agent=? AND '
+                            "COALESCE(%s, '')=''" % (col, col, col), (old, me))
+        self.db.execute('DELETE FROM agents WHERE agent=?', (old,))
+        self.listeners.setdefault(me, set()).update(self.listeners.pop(old, set()))
+        self.db.commit()
+
     def delete_agent(self, agent):
         """the user deletes an agent from the list: its entry, its seats in rooms and its unread pings go; what it
         wrote stays in the rooms under its name. A session that talks to the hub again comes back as a new entry."""
@@ -796,6 +818,8 @@ class Chat:
             err = self.set_picture(me, msg.get('svg') or '')
             await reply({'error': err} if err else {'ok': True, 'name': self.handle(me), 'own': bool(msg.get('svg'))})
         elif op == 'chat.name':
+            if msg.get('merge_old') and msg.get('name') and '#' in me:
+                self.take_over(me, str(msg['name']), 'ext:' + str(msg.get('base') or ''))
             if msg.get('model'):
                 self.db.execute('UPDATE agents SET model=? WHERE agent=?', (str(msg['model'])[:60], me))
                 self.db.commit()
@@ -1038,12 +1062,14 @@ class Chat:
             if not agent:
                 return web.json_response({'ok': False})
             g = self.room('general')
+            ext = (self.db.execute('SELECT kind FROM agents WHERE agent=?', (agent,)).fetchone() or ('',))[0] == 'external'
+            how = ('then give it to the hub_avatar tool (its description has the rules)' if ext else
+                   'then `python tools/hub.py avatar <file.svg>` (`hub.py avatar --help` has the rules)')
             mid = self.post('system', g['id'], 'the user asks %s to draw a new profile picture: a small SVG that shows what it '
-                            'is and does, then `python tools/hub.py avatar <file.svg>` (`hub.py avatar --help` has the rules)'
-                            % self.handle(agent))[0]
+                            'is and does, %s' % (self.handle(agent), how))[0]
             self.ping(agent, mid, 'mention')
             self.db.commit()
-            return web.json_response({'ok': True})
+            return web.json_response({'ok': True, 'listening': bool(self.listeners.get(agent))})
 
         async def picture_reset(req):
             if not guard(req):

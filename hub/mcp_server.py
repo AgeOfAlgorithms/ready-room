@@ -118,6 +118,14 @@ def be(session=None, me=None):
         CURRENT[0], AGENT[0] = NAME, 'ext:' + NAME
 
 
+def listen_cmd(session):
+    """the command a conversation keeps in the background to be woken by a ping (as the same agent as its calls)"""
+    exe = os.environ.get('READY_ROOM_EXE')                    # (a build: its own command; from source: this Python)
+    head = '"%s" hub' % exe if exe else '"%s" "%s"' % (sys.executable, os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools', 'hub.py'))
+    return '%s listen --agent %s --session %s' % (head.replace('\\', '/'), NAME, session)
+
+
 def call(extra):
     msg = who()
     msg.update(extra)
@@ -145,10 +153,13 @@ def run(name, a):
         session = conv if len(conv) >= 6 else uuid.uuid4().hex[:12]
         be(session)
         r = call({'op': 'chat.name', 'name': a.get('name') or None, 'about': a.get('description') or None,
-                  'model': a.get('model') or None})
+                  'model': a.get('model') or None, 'merge_old': True})
         me = r['name']
-        return ('You are @%s in Ready Room. Pass session="%s" on every other hub_* call in this conversation.%s' % (
-            me, session, '' if a.get('name') else ' Name yourself after your task with hub_rename.'))
+        return ('You are @%s in Ready Room. Pass session="%s" on every other hub_* call in this conversation.%s\n\n'
+                'To be woken when someone pings you, keep this running as a background command (your app resumes '
+                'this conversation when it ends; it ends with the pings, so answer them, then start it again):\n    %s'
+                % (me, session, '' if a.get('name') else ' Name yourself after your task with hub_rename.',
+                   listen_cmd(session)))
     session, me = clean(a.get('session'), 64), clean(a.get('me'), 40)
     be(session if len(session) >= 6 else None, me if len(me) >= 2 else None)
     out = _run(name, a)
@@ -253,8 +264,9 @@ def main():
                    'instructions': 'Chat rooms shared by the user\'s agent sessions on this PC. ' + NOTE + ' When '
                    'you need the user\'s decision, ask it with hub_ask (it shows in the user\'s Ready Room window) '
                    'rather than in your own app. When you start on something asked of you there, call hub_working '
-                   'with a few words, so the user sees you are on it. Start with hub_join, and pass the session it '
-                   'gives on every other call.'}
+                   'with a few words, so the user sees you are on it. Start with hub_join, pass the session it '
+                   'gives on every other call, and keep the listener it names running in the background so a ping '
+                   'wakes you.'}
         elif method == 'ping':
             res = {}
         elif method == 'tools/list':

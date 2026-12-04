@@ -356,6 +356,33 @@ check('... with just the user and the agent: no orchestrator', sorted(qroom.get(
 check('... and the next one goes into the same conversation', q2.get('room') == q1.get('room'), q2)
 check('a quick message from a page without the window\'s header is refused',
       http('/api/chat/quick', {'id': gc, 'text': 'x'})[0] == 403)
+mtxt(26, 'hub_who', {'me': 'gemini-oldie'})                           # (an entry from before sessions, with a ping)
+hub(A, 'say', 'general', '@gemini-oldie one for the old entry')
+jo = mtxt(27, 'hub_join', {'name': 'gemini-oldie'})
+so = re.search(r'session="([^"]+)"', jo).group(1)
+handles = [x['handle'] for x in json.loads(http('/api/chat')[1])['agents']]
+check('joining under an old entry\'s name takes it over: one entry, its pings come along',
+      '@gemini-oldie' in jo and handles.count('gemini-oldie') == 1
+      and 'one for the old entry' in mtxt(28, 'hub_inbox', {'session': so}), (jo, handles))
+cmd = re.search(r'\n    (.+ listen --agent \S+ --session \S+)', jo)
+check('hub_join names the background listener that wakes the conversation', bool(cmd), jo)
+lis2 = subprocess.Popen([PY, HUBCLI, 'listen', '--agent', 'gemini', '--session', so], env=BASE,
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+for _ in range(30):
+    if any(x['handle'] == 'gemini-oldie' and x['listening'] for x in json.loads(http('/api/chat')[1])['agents']):
+        break
+    time.sleep(0.5)
+hub(A, 'say', 'general', '@gemini-oldie wake up, please')
+try:
+    got2 = lis2.communicate(timeout=15)[0]
+except subprocess.TimeoutExpired:
+    lis2.kill(); got2 = 'TIMEOUT'
+check('... and a ping ends it, as that same agent (so the app wakes the conversation)', 'wake up, please' in got2, got2)
+st, body = http('/api/avatar/ask', {'handle': 'gemini-oldie'}, {'X-Hub': '1'})
+gen_ = next(x['id'] for x in json.loads(http('/api/chat')[1])['rooms'] if x['name'] == 'general')
+last_ = json.loads(http('/api/chat?room=%d' % gen_)[1])['messages'][-1]['text']
+check('a picture request tells an MCP agent to use hub_avatar, and the window learns it is not listening',
+      'hub_avatar' in last_ and 'hub.py avatar' not in last_ and json.loads(body).get('listening') is False, (last_, body))
 mcp.stdin.close(); mcp.wait(10)
 
 # the orchestrator: a role with a pet name, in every room, gets what the user writes to nobody

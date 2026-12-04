@@ -68,6 +68,7 @@ Stdlib only, any Python. Same test knobs as tools/turn.py.
 """
 import json
 import os
+import re
 import socket
 import sys
 import time
@@ -84,12 +85,25 @@ AVATAR_HELP = '''A profile picture is a small SVG you draw yourself: what this s
 Write it to a file (your scratchpad), then: python tools/hub.py avatar <file.svg>     (--reset: back to the hub's own)'''
 
 
+AS = {}         # --agent NAME [--session S]: speak as an agent outside Claude Code (an MCP conversation's listener)
+
+
+def session_handle(name, session):
+    """the name a session agent goes by until it renames itself (mcp_server.py uses the same)"""
+    return '%s-%s' % (name, session.replace('-', '')[:6])
+
+
 def me(extra):
     agent, label = turn.identity()
     msg = {'agent': agent, 'label': label}
-    if os.environ.get('HUB_AGENT'):                            # (an agent that is not a Claude Code session)
-        name = os.environ['HUB_AGENT']
-        msg = {'agent': 'ext:' + name, 'label': name, 'handle': name}
+    name = AS.get('agent') or os.environ.get('HUB_AGENT')
+    if name:                                                   # (an agent that is not a Claude Code session)
+        session = AS.get('session') or os.environ.get('HUB_SESSION')
+        if session:
+            h = session_handle(name, session)
+            msg = {'agent': 'ext:%s#%s' % (name, session), 'label': h, 'handle': h, 'base': name}
+        else:
+            msg = {'agent': 'ext:' + name, 'label': name, 'handle': name, 'base': name}
     msg.update(extra)
     return msg
 
@@ -171,6 +185,11 @@ def listen(minutes):
 
 def main():
     a = sys.argv[1:]
+    for opt in ('--agent', '--session'):                       # (anywhere on the line)
+        if opt in a[:-1]:
+            i = a.index(opt)
+            AS[opt[2:]] = re.sub(r'[^A-Za-z0-9_.-]', '-', a[i + 1])[:64]
+            del a[i:i + 2]
     c = a[0] if a else ''
     if c == 'rooms':
         for r in call({'op': 'chat.rooms', 'all': '--all' in a})['rooms']:
